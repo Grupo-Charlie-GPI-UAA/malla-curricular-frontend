@@ -19,6 +19,7 @@ import uaaLogo from '../assets/logo-uaa-institucional.png.png';
 import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getManualForPath } from '../data/manualUsuario';
+import { getUserPermissions } from '../utils/permissions';
 
 interface LayoutProps {
   onOpenManual: () => void;
@@ -38,6 +39,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const permissions = getUserPermissions(usuario);
   const currentManual = getManualForPath(location.pathname);
 
   const handleLogout = () => {
@@ -103,33 +105,39 @@ export function Layout({ onOpenManual }: LayoutProps) {
             </ul>
           </div>
 
-          <div>
-            <div className="sidebar__group-label">
-              Módulo 1 · Control de Acceso
+          {permissions.canSeeControlAcceso && (
+            <div>
+              <div className="sidebar__group-label">
+                Módulo 1 · Control de Acceso
+              </div>
+              <ul className="sidebar__list">
+                {permissions.canAccessRoles && (
+                  <li>
+                    <NavLink
+                      to="/roles"
+                      className={navLinkClass}
+                      onClick={closeSidebar}
+                    >
+                      <ShieldCheck size={17} />
+                      <span>Gestor de Roles</span>
+                    </NavLink>
+                  </li>
+                )}
+                {permissions.canAccessUsuarios && (
+                  <li>
+                    <NavLink
+                      to="/usuarios"
+                      className={navLinkClass}
+                      onClick={closeSidebar}
+                    >
+                      <Users size={17} />
+                      <span>Gestor de Usuarios</span>
+                    </NavLink>
+                  </li>
+                )}
+              </ul>
             </div>
-            <ul className="sidebar__list">
-              <li>
-                <NavLink
-                  to="/roles"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <ShieldCheck size={17} />
-                  <span>Gestor de Roles</span>
-                </NavLink>
-              </li>
-              <li>
-                <NavLink
-                  to="/usuarios"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <Users size={17} />
-                  <span>Gestor de Usuarios</span>
-                </NavLink>
-              </li>
-            </ul>
-          </div>
+          )}
 
           <div>
             <div className="sidebar__group-label">

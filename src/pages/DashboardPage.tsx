@@ -20,49 +20,63 @@ import {
   rolesService,
   usuariosService,
 } from '../services/endpoints';
+import { getUserPermissions } from '../utils/permissions';
 
 interface DashboardStats {
-  roles: number;
-  usuarios: number;
-  facultades: number;
-  carreras: number;
-  planes: number;
-  asignaturas: number;
+  roles?: number;
+  usuarios?: number;
+  facultades?: number;
+  carreras?: number;
+  planes?: number;
+  asignaturas?: number;
 }
 
 export function DashboardPage() {
   const { usuario } = useAuth();
-  const [stats, setStats] = useState<DashboardStats | null>(null);
+  const permissions = getUserPermissions(usuario);
+  const { canAccessRoles, canAccessUsuarios } = permissions;
+
+  const [stats, setStats] = useState<DashboardStats>({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
     const loadStats = async () => {
       try {
-        const [roles, usuarios, facultades, carreras, planes, asignaturas] =
-          await Promise.all([
-            rolesService.getAll(),
-            usuariosService.getAll(),
+        const [rolesRes, usuariosRes, facRes, carRes, planesRes, asigRes] =
+          await Promise.allSettled([
+            canAccessRoles ? rolesService.getAll() : Promise.resolve(null),
+            canAccessUsuarios
+              ? usuariosService.getAll()
+              : Promise.resolve(null),
             facultadesService.getAll(),
             carrerasService.getAll(),
             planesEstudioService.getAll(),
             asignaturasService.getAll(),
           ]);
 
-        if (active) {
-          setStats({
-            roles: roles.length,
-            usuarios: usuarios.length,
-            facultades: facultades.length,
-            carreras: carreras.length,
-            planes: planes.length,
-            asignaturas: asignaturas.length,
-          });
-        }
-      } catch {
-        if (active) {
-          setStats(null);
-        }
+        if (!active) return;
+
+        setStats({
+          roles:
+            rolesRes.status === 'fulfilled' && rolesRes.value
+              ? rolesRes.value.length
+              : undefined,
+          usuarios:
+            usuariosRes.status === 'fulfilled' && usuariosRes.value
+              ? usuariosRes.value.length
+              : undefined,
+          facultades:
+            facRes.status === 'fulfilled' ? facRes.value.length : undefined,
+          carreras:
+            carRes.status === 'fulfilled' ? carRes.value.length : undefined,
+          planes:
+            planesRes.status === 'fulfilled'
+              ? planesRes.value.length
+              : undefined,
+          asignaturas:
+            asigRes.status === 'fulfilled' ? asigRes.value.length : undefined,
+        });
       } finally {
         if (active) {
           setLoading(false);
@@ -74,42 +88,50 @@ export function DashboardPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [canAccessRoles, canAccessUsuarios]);
 
   const statItems = [
-    {
-      label: 'Roles',
-      value: stats?.roles ?? '—',
-      icon: ShieldCheck,
-      to: '/roles',
-    },
-    {
-      label: 'Usuarios',
-      value: stats?.usuarios ?? '—',
-      icon: Users,
-      to: '/usuarios',
-    },
+    ...(permissions.canAccessRoles
+      ? [
+          {
+            label: 'Roles',
+            value: stats.roles ?? '—',
+            icon: ShieldCheck,
+            to: '/roles',
+          },
+        ]
+      : []),
+    ...(permissions.canAccessUsuarios
+      ? [
+          {
+            label: 'Usuarios',
+            value: stats.usuarios ?? '—',
+            icon: Users,
+            to: '/usuarios',
+          },
+        ]
+      : []),
     {
       label: 'Facultades',
-      value: stats?.facultades ?? '—',
+      value: stats.facultades ?? '—',
       icon: Building2,
       to: '/facultades',
     },
     {
       label: 'Carreras',
-      value: stats?.carreras ?? '—',
+      value: stats.carreras ?? '—',
       icon: GraduationCap,
       to: '/carreras',
     },
     {
       label: 'Planes',
-      value: stats?.planes ?? '—',
+      value: stats.planes ?? '—',
       icon: FileSpreadsheet,
       to: '/planes-estudio',
     },
     {
       label: 'Asignaturas',
-      value: stats?.asignaturas ?? '—',
+      value: stats.asignaturas ?? '—',
       icon: BookMarked,
       to: '/asignaturas',
     },
@@ -132,8 +154,9 @@ export function DashboardPage() {
               Panel Principal · {usuario?.nombre_completo ?? 'Usuario'}
             </h1>
             <p className="dashboard-header__subtitle">
-              Seleccione un módulo para consultar o administrar registros
-              académicos.
+              {permissions.canWriteAcademic || permissions.canSeeControlAcceso
+                ? 'Seleccione un módulo para consultar o administrar registros académicos.'
+                : 'Seleccione un módulo para consultar facultades, carreras, planes y mallas curriculares.'}
             </p>
           </div>
         </div>
@@ -161,31 +184,39 @@ export function DashboardPage() {
       </section>
 
       <section className="modules-grid" aria-label="Módulos del sistema">
-        <article className="module-card">
-          <div className="module-card__header">
-            <div className="module-card__tag">Módulo 1</div>
-            <h2 className="module-card__title">Control de Acceso</h2>
-          </div>
-          <p className="module-card__desc">
-            Administración de perfiles de acceso y cuentas de usuarios.
-          </p>
-          <div className="module-card__links">
-            <Link to="/roles" className="module-link">
-              <span className="module-link__left">
-                <ShieldCheck size={16} />
-                <span>Gestor de Roles</span>
-              </span>
-              <ArrowRight size={15} className="module-link__arrow" />
-            </Link>
-            <Link to="/usuarios" className="module-link">
-              <span className="module-link__left">
-                <Users size={16} />
-                <span>Gestor de Usuarios</span>
-              </span>
-              <ArrowRight size={15} className="module-link__arrow" />
-            </Link>
-          </div>
-        </article>
+        {permissions.canSeeControlAcceso && (
+          <article className="module-card">
+            <div className="module-card__header">
+              <div className="module-card__tag">Módulo 1</div>
+              <h2 className="module-card__title">Control de Acceso</h2>
+            </div>
+            <p className="module-card__desc">
+              {permissions.canAccessRoles
+                ? 'Administración de perfiles de acceso y cuentas de usuarios.'
+                : 'Gestión y registro de cuentas de usuarios institucionales.'}
+            </p>
+            <div className="module-card__links">
+              {permissions.canAccessRoles && (
+                <Link to="/roles" className="module-link">
+                  <span className="module-link__left">
+                    <ShieldCheck size={16} />
+                    <span>Gestor de Roles</span>
+                  </span>
+                  <ArrowRight size={15} className="module-link__arrow" />
+                </Link>
+              )}
+              {permissions.canAccessUsuarios && (
+                <Link to="/usuarios" className="module-link">
+                  <span className="module-link__left">
+                    <Users size={16} />
+                    <span>Gestor de Usuarios</span>
+                  </span>
+                  <ArrowRight size={15} className="module-link__arrow" />
+                </Link>
+              )}
+            </div>
+          </article>
+        )}
 
         <article className="module-card">
           <div className="module-card__header">
@@ -193,7 +224,9 @@ export function DashboardPage() {
             <h2 className="module-card__title">Estructura Académica</h2>
           </div>
           <p className="module-card__desc">
-            Organización de facultades, carreras y resoluciones de planes.
+            {permissions.canWriteAcademic
+              ? 'Organización de facultades, carreras y resoluciones de planes.'
+              : 'Consulta de facultades, carreras y planes de estudio vigentes.'}
           </p>
           <div className="module-card__links">
             <Link to="/facultades" className="module-link">
@@ -226,7 +259,9 @@ export function DashboardPage() {
             <h2 className="module-card__title">Asignatura y Malla</h2>
           </div>
           <p className="module-card__desc">
-            Catálogo de materias y distribución semestral por plan de estudio.
+            {permissions.canWriteAcademic
+              ? 'Catálogo de materias y distribución semestral por plan de estudio.'
+              : 'Consulta de asignaturas y estructura semestral por plan de estudio.'}
           </p>
           <div className="module-card__links">
             <Link to="/asignaturas" className="module-link">

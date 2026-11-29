@@ -9,10 +9,12 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
+import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import { carrerasService, facultadesService } from '../services/endpoints';
 import type { Carrera, Facultad } from '../types/models';
+import { getUserPermissions } from '../utils/permissions';
 
 interface CarreraFormState {
   codigo: string;
@@ -33,6 +35,9 @@ const EMPTY_FORM: CarreraFormState = {
 };
 
 export function CarrerasPage() {
+  const { usuario } = useAuth();
+  const { canWriteAcademic } = getUserPermissions(usuario);
+
   const toast = useToast();
   const [carreras, setCarreras] = useState<Carrera[]>([]);
   const [facultades, setFacultades] = useState<Facultad[]>([]);
@@ -163,7 +168,9 @@ export function CarrerasPage() {
       return;
     }
     if (!Number.isInteger(duracion) || duracion < 1) {
-      toast.warning('La duración en semestres debe ser un número entero mayor a 0.');
+      toast.warning(
+        'La duración en semestres debe ser un número entero mayor a 0.',
+      );
       return;
     }
 
@@ -232,14 +239,16 @@ export function CarrerasPage() {
             <RefreshCw size={16} />
             <span>Actualizar</span>
           </button>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={openCreate}
-          >
-            <Plus size={16} />
-            <span>Nueva Carrera</span>
-          </button>
+          {canWriteAcademic && (
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={openCreate}
+            >
+              <Plus size={16} />
+              <span>Nueva Carrera</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -292,7 +301,9 @@ export function CarrerasPage() {
             </div>
             <div className="state-box__title">No se encontraron carreras</div>
             <p className="state-box__desc">
-              Pruebe seleccionando otra facultad o registre una nueva carrera.
+              {canWriteAcademic
+                ? 'Pruebe seleccionando otra facultad o registre una nueva carrera.'
+                : 'No hay carreras que coincidan con los filtros seleccionados.'}
             </p>
           </div>
         ) : (
@@ -306,7 +317,9 @@ export function CarrerasPage() {
                   <th>Facultad</th>
                   <th>Duración</th>
                   <th>Estado</th>
-                  <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  {canWriteAcademic && (
+                    <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -323,7 +336,12 @@ export function CarrerasPage() {
                       <span className="badge badge--primary">
                         {c.facultad?.codigo ?? `#${c.facultad_id}`}
                       </span>{' '}
-                      <span style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
+                      <span
+                        style={{
+                          fontSize: 12.5,
+                          color: 'var(--ink-secondary)',
+                        }}
+                      >
                         {c.facultad?.nombre ?? ''}
                       </span>
                     </td>
@@ -337,28 +355,30 @@ export function CarrerasPage() {
                         {c.activo ? 'Activa' : 'Inactiva'}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div className="table-actions">
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--edit"
-                          onClick={() => openEdit(c)}
-                          title="Editar carrera"
-                          aria-label={`Editar carrera ${c.nombre}`}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--delete"
-                          onClick={() => setDeleteTarget(c)}
-                          title="Eliminar carrera"
-                          aria-label={`Eliminar carrera ${c.nombre}`}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
+                    {canWriteAcademic && (
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="btn-icon btn-icon--edit"
+                            onClick={() => openEdit(c)}
+                            title="Editar carrera"
+                            aria-label={`Editar carrera ${c.nombre}`}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-icon btn-icon--delete"
+                            onClick={() => setDeleteTarget(c)}
+                            title="Eliminar carrera"
+                            aria-label={`Eliminar carrera ${c.nombre}`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -367,153 +387,163 @@ export function CarrerasPage() {
         )}
       </div>
 
-      <Modal
-        isOpen={modalOpen}
-        title={editing ? 'Editar Carrera' : 'Nueva Carrera'}
-        subtitle={
-          editing
-            ? `Modificando carrera ${editing.codigo}`
-            : 'Complete los datos académicos de la carrera.'
-        }
-        onClose={() => !saving && setModalOpen(false)}
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => setModalOpen(false)}
-              disabled={saving}
+      {canWriteAcademic && (
+        <>
+          <Modal
+            isOpen={modalOpen}
+            title={editing ? 'Editar Carrera' : 'Nueva Carrera'}
+            subtitle={
+              editing
+                ? `Modificando carrera ${editing.codigo}`
+                : 'Complete los datos académicos de la carrera.'
+            }
+            onClose={() => !saving && setModalOpen(false)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => setModalOpen(false)}
+                  disabled={saving}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  form="carrera-form"
+                  className="btn btn--primary"
+                  disabled={saving}
+                >
+                  {saving
+                    ? 'Guardando...'
+                    : editing
+                      ? 'Actualizar'
+                      : 'Guardar Carrera'}
+                </button>
+              </>
+            }
+          >
+            <form
+              id="carrera-form"
+              className="form-grid"
+              onSubmit={handleSubmit}
             >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="carrera-form"
-              className="btn btn--primary"
-              disabled={saving}
-            >
-              {saving
-                ? 'Guardando...'
-                : editing
-                  ? 'Actualizar'
-                  : 'Guardar Carrera'}
-            </button>
-          </>
-        }
-      >
-        <form id="carrera-form" className="form-grid" onSubmit={handleSubmit}>
-          <div className="form-group">
-            <label className="form-label" htmlFor="car-codigo">
-              Código <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="car-codigo"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: INF"
-              maxLength={20}
-              value={form.codigo}
-              onChange={(e) => setForm({ ...form, codigo: e.target.value })}
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="car-codigo">
+                  Código <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="car-codigo"
+                  type="text"
+                  className="form-control"
+                  placeholder="Ej.: INF"
+                  maxLength={20}
+                  value={form.codigo}
+                  onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+                  required
+                />
+              </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="car-duracion">
-              Duración (semestres) <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="car-duracion"
-              type="number"
-              min={1}
-              max={20}
-              step={1}
-              className="form-control"
-              value={form.duracion_semestres}
-              onChange={(e) =>
-                setForm({ ...form, duracion_semestres: e.target.value })
-              }
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="car-duracion">
+                  Duración (semestres) <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="car-duracion"
+                  type="number"
+                  min={1}
+                  max={20}
+                  step={1}
+                  className="form-control"
+                  value={form.duracion_semestres}
+                  onChange={(e) =>
+                    setForm({ ...form, duracion_semestres: e.target.value })
+                  }
+                  required
+                />
+              </div>
 
-          <div className="form-group form-group--full">
-            <label className="form-label" htmlFor="car-facultad">
-              Facultad <span className="form-label__req">*</span>
-            </label>
-            <select
-              id="car-facultad"
-              className="form-control"
-              value={form.facultad_id}
-              onChange={(e) =>
-                setForm({ ...form, facultad_id: e.target.value })
-              }
-              required
-            >
-              <option value="">Seleccione una facultad...</option>
-              {facultades.map((f) => (
-                <option key={f.id} value={String(f.id)}>
-                  {f.codigo} — {f.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
+              <div className="form-group form-group--full">
+                <label className="form-label" htmlFor="car-facultad">
+                  Facultad <span className="form-label__req">*</span>
+                </label>
+                <select
+                  id="car-facultad"
+                  className="form-control"
+                  value={form.facultad_id}
+                  onChange={(e) =>
+                    setForm({ ...form, facultad_id: e.target.value })
+                  }
+                  required
+                >
+                  <option value="">Seleccione una facultad...</option>
+                  {facultades.map((f) => (
+                    <option key={f.id} value={String(f.id)}>
+                      {f.codigo} — {f.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div className="form-group form-group--full">
-            <label className="form-label" htmlFor="car-nombre">
-              Nombre de la Carrera <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="car-nombre"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: Ingeniería Informática"
-              maxLength={150}
-              value={form.nombre}
-              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-              required
-            />
-          </div>
+              <div className="form-group form-group--full">
+                <label className="form-label" htmlFor="car-nombre">
+                  Nombre de la Carrera <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="car-nombre"
+                  type="text"
+                  className="form-control"
+                  placeholder="Ej.: Ingeniería Informática"
+                  maxLength={150}
+                  value={form.nombre}
+                  onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                  required
+                />
+              </div>
 
-          <div className="form-group form-group--full">
-            <label className="form-label" htmlFor="car-titulo">
-              Título Otorgado <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="car-titulo"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: Ingeniero en Informática"
-              maxLength={200}
-              value={form.titulo_otorgado}
-              onChange={(e) =>
-                setForm({ ...form, titulo_otorgado: e.target.value })
-              }
-              required
-            />
-          </div>
+              <div className="form-group form-group--full">
+                <label className="form-label" htmlFor="car-titulo">
+                  Título Otorgado <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="car-titulo"
+                  type="text"
+                  className="form-control"
+                  placeholder="Ej.: Ingeniero en Informática"
+                  maxLength={200}
+                  value={form.titulo_otorgado}
+                  onChange={(e) =>
+                    setForm({ ...form, titulo_otorgado: e.target.value })
+                  }
+                  required
+                />
+              </div>
 
-          <div className="form-group form-group--full">
-            <label className="form-checkbox">
-              <input
-                type="checkbox"
-                checked={form.activo}
-                onChange={(e) => setForm({ ...form, activo: e.target.checked })}
-              />
-              <span>Carrera activa</span>
-            </label>
-          </div>
-        </form>
-      </Modal>
+              <div className="form-group form-group--full">
+                <label className="form-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={form.activo}
+                    onChange={(e) =>
+                      setForm({ ...form, activo: e.target.checked })
+                    }
+                  />
+                  <span>Carrera activa</span>
+                </label>
+              </div>
+            </form>
+          </Modal>
 
-      <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        title="Confirmar eliminación de carrera"
-        message={`¿Está seguro de que desea eliminar la carrera "${deleteTarget?.nombre ?? ''}" (${deleteTarget?.codigo ?? ''})? Esta acción no se puede deshacer.`}
-        loading={deleting}
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
-      />
+          <ConfirmDialog
+            isOpen={Boolean(deleteTarget)}
+            title="Confirmar eliminación de carrera"
+            message={`¿Está seguro de que desea eliminar la carrera "${deleteTarget?.nombre ?? ''}" (${deleteTarget?.codigo ?? ''})? Esta acción no se puede deshacer.`}
+            loading={deleting}
+            onConfirm={() => void handleDelete()}
+            onCancel={() => setDeleteTarget(null)}
+          />
+        </>
+      )}
     </div>
   );
 }

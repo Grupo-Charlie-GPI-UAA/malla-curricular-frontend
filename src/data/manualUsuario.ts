@@ -298,22 +298,22 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     modulo: 'Módulo 3 — Asignatura',
     titulo: 'Ficha de Materias (Asignaturas)',
     resumen:
-      'Centraliza el catálogo maestro de asignaturas o materias de la universidad, definiendo código único, nombre, créditos académicos, horas teóricas, horas prácticas y estado.',
+      'Centraliza el catálogo maestro de asignaturas o materias de la universidad, definiendo código único, nombre, créditos presenciales, créditos de práctica, total de créditos y estado.',
     secciones: [
       {
         titulo: 'Consultar y buscar asignaturas',
         pasos: [
           'Utilice el buscador superior para filtrar instantáneamente por código (ej.: INF101) o por nombre de la materia (ej.: Algoritmos).',
           'Puede combinar la búsqueda con el filtro de estado (Todas, Activas, Inactivas).',
-          'La tabla calcula automáticamente el total de horas (teóricas + prácticas) para cada materia.',
+          'La tabla muestra las columnas Código, Nombre de la Asignatura, Créd. Presenciales, Créd. Práctica, Total Créditos y Estado.',
         ],
       },
       {
         titulo: 'Crear una nueva asignatura',
         pasos: [
-          'Presione el botón "+ Nueva Asignatura".',
-          'Complete Código único, Nombre de la materia, Créditos, Horas Teóricas y Horas Prácticas (valores enteros mayores o iguales a 0).',
-          'Confirme el estado Activo y haga clic en "Guardar".',
+          'Presione el botón "+ Nueva Asignatura" (disponible para roles ADMIN y COORDINADOR).',
+          'Complete Código único, Nombre de la materia, Créditos Presenciales, Créditos de Práctica y Total Créditos (se calcula automáticamente y puede ajustarse manualmente si es necesario).',
+          'Confirme el estado Activo y haga clic en "Guardar Asignatura".',
         ],
       },
       {

@@ -9,10 +9,12 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
+import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import { carrerasService, planesEstudioService } from '../services/endpoints';
 import type { Carrera, PlanEstudio } from '../types/models';
+import { getUserPermissions } from '../utils/permissions';
 
 interface PlanFormState {
   codigo_resolucion: string;
@@ -33,6 +35,9 @@ const EMPTY_FORM: PlanFormState = {
 };
 
 export function PlanesEstudioPage() {
+  const { usuario } = useAuth();
+  const { canWriteAcademic } = getUserPermissions(usuario);
+
   const toast = useToast();
   const [planes, setPlanes] = useState<PlanEstudio[]>([]);
   const [carreras, setCarreras] = useState<Carrera[]>([]);
@@ -168,12 +173,16 @@ export function PlanesEstudioPage() {
     }
 
     if (!Number.isInteger(anio) || anio < 1990) {
-      toast.warning('El año de vigencia debe ser un entero mayor o igual a 1990.');
+      toast.warning(
+        'El año de vigencia debe ser un entero mayor o igual a 1990.',
+      );
       return;
     }
 
     if (!Number.isInteger(creditos) || creditos < 0) {
-      toast.warning('El total de créditos debe ser un entero mayor o igual a 0.');
+      toast.warning(
+        'El total de créditos debe ser un entero mayor o igual a 0.',
+      );
       return;
     }
 
@@ -250,14 +259,16 @@ export function PlanesEstudioPage() {
             <RefreshCw size={16} />
             <span>Actualizar</span>
           </button>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={openCreate}
-          >
-            <Plus size={16} />
-            <span>Nuevo Plan</span>
-          </button>
+          {canWriteAcademic && (
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={openCreate}
+            >
+              <Plus size={16} />
+              <span>Nuevo Plan</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -312,7 +323,9 @@ export function PlanesEstudioPage() {
               No se encontraron planes de estudio
             </div>
             <p className="state-box__desc">
-              Cambie el filtro de carrera o registre un nuevo plan de estudio.
+              {canWriteAcademic
+                ? 'Cambie el filtro de carrera o registre un nuevo plan de estudio.'
+                : 'No hay planes de estudio que coincidan con los filtros seleccionados.'}
             </p>
           </div>
         ) : (
@@ -326,7 +339,9 @@ export function PlanesEstudioPage() {
                   <th>Año</th>
                   <th>Créditos</th>
                   <th>Estado</th>
-                  <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  {canWriteAcademic && (
+                    <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -363,28 +378,30 @@ export function PlanesEstudioPage() {
                         {p.vigente ? 'Vigente' : 'No vigente'}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div className="table-actions">
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--edit"
-                          onClick={() => openEdit(p)}
-                          title="Editar plan"
-                          aria-label={`Editar plan ${p.nombre_plan}`}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--delete"
-                          onClick={() => setDeleteTarget(p)}
-                          title="Eliminar plan"
-                          aria-label={`Eliminar plan ${p.nombre_plan}`}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
+                    {canWriteAcademic && (
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="btn-icon btn-icon--edit"
+                            onClick={() => openEdit(p)}
+                            title="Editar plan"
+                            aria-label={`Editar plan ${p.nombre_plan}`}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-icon btn-icon--delete"
+                            onClick={() => setDeleteTarget(p)}
+                            title="Eliminar plan"
+                            aria-label={`Eliminar plan ${p.nombre_plan}`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -393,157 +410,163 @@ export function PlanesEstudioPage() {
         )}
       </div>
 
-      <Modal
-        isOpen={modalOpen}
-        title={editing ? 'Editar Plan de Estudio' : 'Nuevo Plan de Estudio'}
-        subtitle={
-          editing
-            ? `Modificando ${editing.nombre_plan}`
-            : 'Complete los datos de la resolución y vigencia del plan.'
-        }
-        onClose={() => !saving && setModalOpen(false)}
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => setModalOpen(false)}
-              disabled={saving}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="plan-form"
-              className="btn btn--primary"
-              disabled={saving}
-            >
-              {saving
-                ? 'Guardando...'
-                : editing
-                  ? 'Actualizar'
-                  : 'Guardar Plan'}
-            </button>
-          </>
-        }
-      >
-        <form id="plan-form" className="form-grid" onSubmit={handleSubmit}>
-          <div className="form-group form-group--full">
-            <label className="form-label" htmlFor="plan-carrera">
-              Carrera <span className="form-label__req">*</span>
-            </label>
-            <select
-              id="plan-carrera"
-              className="form-control"
-              value={form.carrera_id}
-              onChange={(e) => setForm({ ...form, carrera_id: e.target.value })}
-              required
-            >
-              <option value="">Seleccione una carrera...</option>
-              {carreras.map((c) => (
-                <option key={c.id} value={String(c.id)}>
-                  {c.codigo} — {c.nombre}
-                </option>
-              ))}
-            </select>
-          </div>
+      {canWriteAcademic && (
+        <>
+          <Modal
+            isOpen={modalOpen}
+            title={editing ? 'Editar Plan de Estudio' : 'Nuevo Plan de Estudio'}
+            subtitle={
+              editing
+                ? `Modificando ${editing.nombre_plan}`
+                : 'Complete los datos de la resolución y vigencia del plan.'
+            }
+            onClose={() => !saving && setModalOpen(false)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => setModalOpen(false)}
+                  disabled={saving}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  form="plan-form"
+                  className="btn btn--primary"
+                  disabled={saving}
+                >
+                  {saving
+                    ? 'Guardando...'
+                    : editing
+                      ? 'Actualizar'
+                      : 'Guardar Plan'}
+                </button>
+              </>
+            }
+          >
+            <form id="plan-form" className="form-grid" onSubmit={handleSubmit}>
+              <div className="form-group form-group--full">
+                <label className="form-label" htmlFor="plan-carrera">
+                  Carrera <span className="form-label__req">*</span>
+                </label>
+                <select
+                  id="plan-carrera"
+                  className="form-control"
+                  value={form.carrera_id}
+                  onChange={(e) =>
+                    setForm({ ...form, carrera_id: e.target.value })
+                  }
+                  required
+                >
+                  <option value="">Seleccione una carrera...</option>
+                  {carreras.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.codigo} — {c.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="plan-nombre">
-              Nombre del Plan <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="plan-nombre"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: Plan 2024"
-              maxLength={150}
-              value={form.nombre_plan}
-              onChange={(e) =>
-                setForm({ ...form, nombre_plan: e.target.value })
-              }
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="plan-nombre">
+                  Nombre del Plan <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="plan-nombre"
+                  type="text"
+                  className="form-control"
+                  placeholder="Ej.: Plan 2024"
+                  maxLength={150}
+                  value={form.nombre_plan}
+                  onChange={(e) =>
+                    setForm({ ...form, nombre_plan: e.target.value })
+                  }
+                  required
+                />
+              </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="plan-resolucion">
-              Código de Resolución <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="plan-resolucion"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: Res. 001/2024"
-              maxLength={100}
-              value={form.codigo_resolucion}
-              onChange={(e) =>
-                setForm({ ...form, codigo_resolucion: e.target.value })
-              }
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="plan-resolucion">
+                  Código de Resolución <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="plan-resolucion"
+                  type="text"
+                  className="form-control"
+                  placeholder="Ej.: Res. 001/2024"
+                  maxLength={100}
+                  value={form.codigo_resolucion}
+                  onChange={(e) =>
+                    setForm({ ...form, codigo_resolucion: e.target.value })
+                  }
+                  required
+                />
+              </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="plan-anio">
-              Año de Vigencia <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="plan-anio"
-              type="number"
-              min={1990}
-              max={2100}
-              step={1}
-              className="form-control"
-              value={form.anio_vigencia}
-              onChange={(e) =>
-                setForm({ ...form, anio_vigencia: e.target.value })
-              }
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="plan-anio">
+                  Año de Vigencia <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="plan-anio"
+                  type="number"
+                  min={1990}
+                  max={2100}
+                  step={1}
+                  className="form-control"
+                  value={form.anio_vigencia}
+                  onChange={(e) =>
+                    setForm({ ...form, anio_vigencia: e.target.value })
+                  }
+                  required
+                />
+              </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="plan-creditos">
-              Total de Créditos <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="plan-creditos"
-              type="number"
-              min={0}
-              step={1}
-              className="form-control"
-              value={form.total_creditos}
-              onChange={(e) =>
-                setForm({ ...form, total_creditos: e.target.value })
-              }
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="plan-creditos">
+                  Total de Créditos <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="plan-creditos"
+                  type="number"
+                  min={0}
+                  step={1}
+                  className="form-control"
+                  value={form.total_creditos}
+                  onChange={(e) =>
+                    setForm({ ...form, total_creditos: e.target.value })
+                  }
+                  required
+                />
+              </div>
 
-          <div className="form-group form-group--full">
-            <label className="form-checkbox">
-              <input
-                type="checkbox"
-                checked={form.vigente}
-                onChange={(e) =>
-                  setForm({ ...form, vigente: e.target.checked })
-                }
-              />
-              <span>Plan de estudios vigente</span>
-            </label>
-          </div>
-        </form>
-      </Modal>
+              <div className="form-group form-group--full">
+                <label className="form-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={form.vigente}
+                    onChange={(e) =>
+                      setForm({ ...form, vigente: e.target.checked })
+                    }
+                  />
+                  <span>Plan de estudios vigente</span>
+                </label>
+              </div>
+            </form>
+          </Modal>
 
-      <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        title="Confirmar eliminación de plan de estudio"
-        message={`¿Está seguro de que desea eliminar el plan "${deleteTarget?.nombre_plan ?? ''}" (${deleteTarget?.codigo_resolucion ?? ''})? También se eliminará su estructura semestral asociada.`}
-        loading={deleting}
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
-      />
+          <ConfirmDialog
+            isOpen={Boolean(deleteTarget)}
+            title="Confirmar eliminación de plan de estudio"
+            message={`¿Está seguro de que desea eliminar el plan "${deleteTarget?.nombre_plan ?? ''}" (${deleteTarget?.codigo_resolucion ?? ''})? También se eliminará su estructura semestral asociada.`}
+            loading={deleting}
+            onConfirm={() => void handleDelete()}
+            onCancel={() => setDeleteTarget(null)}
+          />
+        </>
+      )}
     </div>
   );
 }

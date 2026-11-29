@@ -9,10 +9,12 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
+import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import { facultadesService } from '../services/endpoints';
 import type { Facultad } from '../types/models';
+import { getUserPermissions } from '../utils/permissions';
 
 interface FacultadFormState {
   codigo: string;
@@ -27,6 +29,9 @@ const EMPTY_FORM: FacultadFormState = {
 };
 
 export function FacultadesPage() {
+  const { usuario } = useAuth();
+  const { canWriteAcademic } = getUserPermissions(usuario);
+
   const toast = useToast();
   const [facultades, setFacultades] = useState<Facultad[]>([]);
   const [loading, setLoading] = useState(true);
@@ -173,14 +178,16 @@ export function FacultadesPage() {
             <RefreshCw size={16} />
             <span>Actualizar</span>
           </button>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={openCreate}
-          >
-            <Plus size={16} />
-            <span>Nueva Facultad</span>
-          </button>
+          {canWriteAcademic && (
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={openCreate}
+            >
+              <Plus size={16} />
+              <span>Nueva Facultad</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -229,7 +236,9 @@ export function FacultadesPage() {
             </div>
             <div className="state-box__title">No se encontraron facultades</div>
             <p className="state-box__desc">
-              Ajuste la búsqueda o cree una nueva facultad institucional.
+              {canWriteAcademic
+                ? 'Ajuste la búsqueda o cree una nueva facultad institucional.'
+                : 'No hay facultades que coincidan con el criterio de búsqueda.'}
             </p>
           </div>
         ) : (
@@ -240,7 +249,9 @@ export function FacultadesPage() {
                   <th>Código</th>
                   <th>Nombre de la Facultad</th>
                   <th>Estado</th>
-                  <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  {canWriteAcademic && (
+                    <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -261,28 +272,30 @@ export function FacultadesPage() {
                         {fac.activo ? 'Activa' : 'Inactiva'}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div className="table-actions">
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--edit"
-                          onClick={() => openEdit(fac)}
-                          title="Editar facultad"
-                          aria-label={`Editar facultad ${fac.nombre}`}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--delete"
-                          onClick={() => setDeleteTarget(fac)}
-                          title="Eliminar facultad"
-                          aria-label={`Eliminar facultad ${fac.nombre}`}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
+                    {canWriteAcademic && (
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="btn-icon btn-icon--edit"
+                            onClick={() => openEdit(fac)}
+                            title="Editar facultad"
+                            aria-label={`Editar facultad ${fac.nombre}`}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-icon btn-icon--delete"
+                            onClick={() => setDeleteTarget(fac)}
+                            title="Eliminar facultad"
+                            aria-label={`Eliminar facultad ${fac.nombre}`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -291,98 +304,104 @@ export function FacultadesPage() {
         )}
       </div>
 
-      <Modal
-        isOpen={modalOpen}
-        title={editing ? 'Editar Facultad' : 'Nueva Facultad'}
-        subtitle={
-          editing
-            ? `Modificando facultad ${editing.codigo}`
-            : 'Registre una nueva facultad universitaria.'
-        }
-        onClose={() => !saving && setModalOpen(false)}
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => setModalOpen(false)}
-              disabled={saving}
+      {canWriteAcademic && (
+        <>
+          <Modal
+            isOpen={modalOpen}
+            title={editing ? 'Editar Facultad' : 'Nueva Facultad'}
+            subtitle={
+              editing
+                ? `Modificando facultad ${editing.codigo}`
+                : 'Registre una nueva facultad universitaria.'
+            }
+            onClose={() => !saving && setModalOpen(false)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => setModalOpen(false)}
+                  disabled={saving}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  form="facultad-form"
+                  className="btn btn--primary"
+                  disabled={saving}
+                >
+                  {saving
+                    ? 'Guardando...'
+                    : editing
+                      ? 'Actualizar'
+                      : 'Guardar Facultad'}
+                </button>
+              </>
+            }
+          >
+            <form
+              id="facultad-form"
+              className="form-grid form-grid--1"
+              onSubmit={handleSubmit}
             >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="facultad-form"
-              className="btn btn--primary"
-              disabled={saving}
-            >
-              {saving
-                ? 'Guardando...'
-                : editing
-                  ? 'Actualizar'
-                  : 'Guardar Facultad'}
-            </button>
-          </>
-        }
-      >
-        <form
-          id="facultad-form"
-          className="form-grid form-grid--1"
-          onSubmit={handleSubmit}
-        >
-          <div className="form-group">
-            <label className="form-label" htmlFor="fac-codigo">
-              Código <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="fac-codigo"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: FACYT"
-              maxLength={20}
-              value={form.codigo}
-              onChange={(e) => setForm({ ...form, codigo: e.target.value })}
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="fac-codigo">
+                  Código <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="fac-codigo"
+                  type="text"
+                  className="form-control"
+                  placeholder="Ej.: FACYT"
+                  maxLength={20}
+                  value={form.codigo}
+                  onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+                  required
+                />
+              </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="fac-nombre">
-              Nombre de la Facultad <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="fac-nombre"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: Facultad de Ciencias y Tecnología"
-              maxLength={150}
-              value={form.nombre}
-              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="fac-nombre">
+                  Nombre de la Facultad <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="fac-nombre"
+                  type="text"
+                  className="form-control"
+                  placeholder="Ej.: Facultad de Ciencias y Tecnología"
+                  maxLength={150}
+                  value={form.nombre}
+                  onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                  required
+                />
+              </div>
 
-          <div className="form-group">
-            <label className="form-checkbox">
-              <input
-                type="checkbox"
-                checked={form.activo}
-                onChange={(e) => setForm({ ...form, activo: e.target.checked })}
-              />
-              <span>Facultad activa</span>
-            </label>
-          </div>
-        </form>
-      </Modal>
+              <div className="form-group">
+                <label className="form-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={form.activo}
+                    onChange={(e) =>
+                      setForm({ ...form, activo: e.target.checked })
+                    }
+                  />
+                  <span>Facultad activa</span>
+                </label>
+              </div>
+            </form>
+          </Modal>
 
-      <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        title="Confirmar eliminación de facultad"
-        message={`¿Está seguro de que desea eliminar la facultad "${deleteTarget?.nombre ?? ''}" (${deleteTarget?.codigo ?? ''})? Esta acción no se puede deshacer.`}
-        loading={deleting}
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
-      />
+          <ConfirmDialog
+            isOpen={Boolean(deleteTarget)}
+            title="Confirmar eliminación de facultad"
+            message={`¿Está seguro de que desea eliminar la facultad "${deleteTarget?.nombre ?? ''}" (${deleteTarget?.codigo ?? ''})? Esta acción no se puede deshacer.`}
+            loading={deleting}
+            onConfirm={() => void handleDelete()}
+            onCancel={() => setDeleteTarget(null)}
+          />
+        </>
+      )}
     </div>
   );
 }

@@ -9,30 +9,35 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
+import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import { asignaturasService } from '../services/endpoints';
 import type { Asignatura } from '../types/models';
+import { getUserPermissions } from '../utils/permissions';
 
 interface AsignaturaFormState {
   codigo: string;
   nombre: string;
-  creditos: string;
   horas_teoricas: string;
   horas_practicas: string;
+  creditos: string;
   activo: boolean;
 }
 
 const EMPTY_FORM: AsignaturaFormState = {
   codigo: '',
   nombre: '',
-  creditos: '4',
   horas_teoricas: '2',
   horas_practicas: '2',
+  creditos: '4',
   activo: true,
 };
 
 export function AsignaturasPage() {
+  const { usuario } = useAuth();
+  const { canWriteAcademic } = getUserPermissions(usuario);
+
   const toast = useToast();
   const [asignaturas, setAsignaturas] = useState<Asignatura[]>([]);
   const [loading, setLoading] = useState(true);
@@ -42,6 +47,7 @@ export function AsignaturasPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Asignatura | null>(null);
   const [form, setForm] = useState<AsignaturaFormState>(EMPTY_FORM);
+  const [creditosManual, setCreditosManual] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<Asignatura | null>(null);
@@ -100,6 +106,7 @@ export function AsignaturasPage() {
   const openCreate = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
+    setCreditosManual(false);
     setModalOpen(true);
   };
 
@@ -108,12 +115,47 @@ export function AsignaturasPage() {
     setForm({
       codigo: asig.codigo,
       nombre: asig.nombre,
-      creditos: String(asig.creditos),
       horas_teoricas: String(asig.horas_teoricas),
       horas_practicas: String(asig.horas_practicas),
+      creditos: String(asig.creditos),
       activo: asig.activo,
     });
+    setCreditosManual(
+      asig.creditos !== asig.horas_teoricas + asig.horas_practicas,
+    );
     setModalOpen(true);
+  };
+
+  const updatePresenciales = (val: string) => {
+    setForm((prev) => {
+      const pres = Number(val);
+      const prac = Number(prev.horas_practicas);
+      const nextCreditos =
+        !creditosManual && Number.isFinite(pres) && Number.isFinite(prac)
+          ? String(Math.max(0, pres) + Math.max(0, prac))
+          : prev.creditos;
+      return {
+        ...prev,
+        horas_teoricas: val,
+        creditos: nextCreditos,
+      };
+    });
+  };
+
+  const updatePractica = (val: string) => {
+    setForm((prev) => {
+      const pres = Number(prev.horas_teoricas);
+      const prac = Number(val);
+      const nextCreditos =
+        !creditosManual && Number.isFinite(pres) && Number.isFinite(prac)
+          ? String(Math.max(0, pres) + Math.max(0, prac))
+          : prev.creditos;
+      return {
+        ...prev,
+        horas_practicas: val,
+        creditos: nextCreditos,
+      };
+    });
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -136,7 +178,7 @@ export function AsignaturasPage() {
       horasPracticas < 0
     ) {
       toast.warning(
-        'Créditos, horas teóricas y horas prácticas deben ser enteros mayores o iguales a 0.',
+        'Créditos presenciales, créditos de práctica y total de créditos deben ser enteros mayores o iguales a 0.',
       );
       return;
     }
@@ -196,8 +238,8 @@ export function AsignaturasPage() {
         <div>
           <h1 className="page-header__title">Ficha de Materias (Asignaturas)</h1>
           <p className="page-header__subtitle">
-            Catálogo maestro de asignaturas con créditos académicos y carga
-            horaria teórica y práctica.
+            Catálogo maestro de asignaturas con distribución de créditos
+            presenciales, de práctica y totales.
           </p>
         </div>
         <div className="page-header__actions">
@@ -210,14 +252,16 @@ export function AsignaturasPage() {
             <RefreshCw size={16} />
             <span>Actualizar</span>
           </button>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={openCreate}
-          >
-            <Plus size={16} />
-            <span>Nueva Asignatura</span>
-          </button>
+          {canWriteAcademic && (
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={openCreate}
+            >
+              <Plus size={16} />
+              <span>Nueva Asignatura</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -266,8 +310,9 @@ export function AsignaturasPage() {
             </div>
             <div className="state-box__title">No se encontraron asignaturas</div>
             <p className="state-box__desc">
-              Modifique los criterios de búsqueda o agregue una nueva asignatura
-              al catálogo.
+              {canWriteAcademic
+                ? 'Modifique los criterios de búsqueda o agregue una nueva asignatura al catálogo.'
+                : 'No hay asignaturas que coincidan con el criterio de búsqueda.'}
             </p>
           </div>
         ) : (
@@ -277,12 +322,13 @@ export function AsignaturasPage() {
                 <tr>
                   <th>Código</th>
                   <th>Nombre de la Asignatura</th>
-                  <th>Créditos</th>
-                  <th>H. Teóricas</th>
-                  <th>H. Prácticas</th>
-                  <th>Total Horas</th>
+                  <th>Créd. Presenciales</th>
+                  <th>Créd. Práctica</th>
+                  <th>Total Créditos</th>
                   <th>Estado</th>
-                  <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  {canWriteAcademic && (
+                    <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -294,14 +340,11 @@ export function AsignaturasPage() {
                     <td>
                       <strong>{a.nombre}</strong>
                     </td>
-                    <td>
-                      <strong>{a.creditos}</strong>
-                    </td>
-                    <td>{a.horas_teoricas} h</td>
-                    <td>{a.horas_practicas} h</td>
+                    <td>{a.horas_teoricas}</td>
+                    <td>{a.horas_practicas}</td>
                     <td>
                       <span className="badge badge--primary">
-                        {a.horas_teoricas + a.horas_practicas} h
+                        {a.creditos}
                       </span>
                     </td>
                     <td>
@@ -313,28 +356,30 @@ export function AsignaturasPage() {
                         {a.activo ? 'Activa' : 'Inactiva'}
                       </span>
                     </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div className="table-actions">
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--edit"
-                          onClick={() => openEdit(a)}
-                          title="Editar asignatura"
-                          aria-label={`Editar asignatura ${a.nombre}`}
-                        >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--delete"
-                          onClick={() => setDeleteTarget(a)}
-                          title="Eliminar asignatura"
-                          aria-label={`Eliminar asignatura ${a.nombre}`}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
+                    {canWriteAcademic && (
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="btn-icon btn-icon--edit"
+                            onClick={() => openEdit(a)}
+                            title="Editar asignatura"
+                            aria-label={`Editar asignatura ${a.nombre}`}
+                          >
+                            <Pencil size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-icon btn-icon--delete"
+                            onClick={() => setDeleteTarget(a)}
+                            title="Eliminar asignatura"
+                            aria-label={`Eliminar asignatura ${a.nombre}`}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -343,150 +388,158 @@ export function AsignaturasPage() {
         )}
       </div>
 
-      <Modal
-        isOpen={modalOpen}
-        title={editing ? 'Editar Asignatura' : 'Nueva Asignatura'}
-        subtitle={
-          editing
-            ? `Modificando ficha de ${editing.codigo}`
-            : 'Complete los datos académicos de la materia.'
-        }
-        onClose={() => !saving && setModalOpen(false)}
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => setModalOpen(false)}
-              disabled={saving}
+      {canWriteAcademic && (
+        <>
+          <Modal
+            isOpen={modalOpen}
+            title={editing ? 'Editar Asignatura' : 'Nueva Asignatura'}
+            subtitle={
+              editing
+                ? `Modificando ficha de ${editing.codigo}`
+                : 'Complete los datos académicos de la materia.'
+            }
+            onClose={() => !saving && setModalOpen(false)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => setModalOpen(false)}
+                  disabled={saving}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  form="asignatura-form"
+                  className="btn btn--primary"
+                  disabled={saving}
+                >
+                  {saving
+                    ? 'Guardando...'
+                    : editing
+                      ? 'Actualizar'
+                      : 'Guardar Asignatura'}
+                </button>
+              </>
+            }
+          >
+            <form
+              id="asignatura-form"
+              className="form-grid"
+              onSubmit={handleSubmit}
             >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="asignatura-form"
-              className="btn btn--primary"
-              disabled={saving}
-            >
-              {saving
-                ? 'Guardando...'
-                : editing
-                  ? 'Actualizar'
-                  : 'Guardar Asignatura'}
-            </button>
-          </>
-        }
-      >
-        <form
-          id="asignatura-form"
-          className="form-grid"
-          onSubmit={handleSubmit}
-        >
-          <div className="form-group">
-            <label className="form-label" htmlFor="asig-codigo">
-              Código <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="asig-codigo"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: INF101"
-              maxLength={30}
-              value={form.codigo}
-              onChange={(e) => setForm({ ...form, codigo: e.target.value })}
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="asig-codigo">
+                  Código <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="asig-codigo"
+                  type="text"
+                  className="form-control"
+                  placeholder="Ej.: INF101"
+                  maxLength={30}
+                  value={form.codigo}
+                  onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+                  required
+                />
+              </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="asig-creditos">
-              Créditos <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="asig-creditos"
-              type="number"
-              min={0}
-              step={1}
-              className="form-control"
-              value={form.creditos}
-              onChange={(e) => setForm({ ...form, creditos: e.target.value })}
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="asig-creditos">
+                  Total Créditos <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="asig-creditos"
+                  type="number"
+                  min={0}
+                  step={1}
+                  className="form-control"
+                  value={form.creditos}
+                  onChange={(e) => {
+                    setCreditosManual(true);
+                    setForm({ ...form, creditos: e.target.value });
+                  }}
+                  required
+                />
+                <span className="form-hint">
+                  Se calcula automáticamente al editar presenciales/práctica (puede ajustarlo manualmente).
+                </span>
+              </div>
 
-          <div className="form-group form-group--full">
-            <label className="form-label" htmlFor="asig-nombre">
-              Nombre de la Asignatura <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="asig-nombre"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: Algoritmos y Programación I"
-              maxLength={150}
-              value={form.nombre}
-              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-              required
-            />
-          </div>
+              <div className="form-group form-group--full">
+                <label className="form-label" htmlFor="asig-nombre">
+                  Nombre de la Asignatura <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="asig-nombre"
+                  type="text"
+                  className="form-control"
+                  placeholder="Ej.: Algoritmos y Programación I"
+                  maxLength={150}
+                  value={form.nombre}
+                  onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                  required
+                />
+              </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="asig-ht">
-              Horas Teóricas <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="asig-ht"
-              type="number"
-              min={0}
-              step={1}
-              className="form-control"
-              value={form.horas_teoricas}
-              onChange={(e) =>
-                setForm({ ...form, horas_teoricas: e.target.value })
-              }
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="asig-presenciales">
+                  Créditos Presenciales <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="asig-presenciales"
+                  type="number"
+                  min={0}
+                  step={1}
+                  className="form-control"
+                  value={form.horas_teoricas}
+                  onChange={(e) => updatePresenciales(e.target.value)}
+                  required
+                />
+              </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="asig-hp">
-              Horas Prácticas <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="asig-hp"
-              type="number"
-              min={0}
-              step={1}
-              className="form-control"
-              value={form.horas_practicas}
-              onChange={(e) =>
-                setForm({ ...form, horas_practicas: e.target.value })
-              }
-              required
-            />
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="asig-practica">
+                  Créditos de Práctica <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="asig-practica"
+                  type="number"
+                  min={0}
+                  step={1}
+                  className="form-control"
+                  value={form.horas_practicas}
+                  onChange={(e) => updatePractica(e.target.value)}
+                  required
+                />
+              </div>
 
-          <div className="form-group form-group--full">
-            <label className="form-checkbox">
-              <input
-                type="checkbox"
-                checked={form.activo}
-                onChange={(e) => setForm({ ...form, activo: e.target.checked })}
-              />
-              <span>Asignatura activa</span>
-            </label>
-          </div>
-        </form>
-      </Modal>
+              <div className="form-group form-group--full">
+                <label className="form-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={form.activo}
+                    onChange={(e) =>
+                      setForm({ ...form, activo: e.target.checked })
+                    }
+                  />
+                  <span>Asignatura activa</span>
+                </label>
+              </div>
+            </form>
+          </Modal>
 
-      <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        title="Confirmar eliminación de asignatura"
-        message={`¿Está seguro de que desea eliminar la asignatura "${deleteTarget?.codigo ?? ''} — ${deleteTarget?.nombre ?? ''}"? Esta acción no se puede deshacer.`}
-        loading={deleting}
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
-      />
+          <ConfirmDialog
+            isOpen={Boolean(deleteTarget)}
+            title="Confirmar eliminación de asignatura"
+            message={`¿Está seguro de que desea eliminar la asignatura "${deleteTarget?.codigo ?? ''} — ${deleteTarget?.nombre ?? ''}"? Esta acción no se puede deshacer.`}
+            loading={deleting}
+            onConfirm={() => void handleDelete()}
+            onCancel={() => setDeleteTarget(null)}
+          />
+        </>
+      )}
     </div>
   );
 }

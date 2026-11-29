@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
+import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import {
@@ -25,6 +26,7 @@ import type {
   PlanEstudio,
   TipoPlanAsignatura,
 } from '../types/models';
+import { getUserPermissions } from '../utils/permissions';
 
 interface EstructuraFormState {
   numero_semestre: string;
@@ -43,6 +45,9 @@ const DEFAULT_FORM: EstructuraFormState = {
 };
 
 export function EstructuraSemestralPage() {
+  const { usuario } = useAuth();
+  const { canWriteAcademic } = getUserPermissions(usuario);
+
   const toast = useToast();
 
   const [carreras, setCarreras] = useState<Carrera[]>([]);
@@ -293,7 +298,9 @@ export function EstructuraSemestralPage() {
     const orden = Number(form.orden);
 
     if (!Number.isInteger(numeroSemestre) || numeroSemestre < 1) {
-      toast.warning('El número de semestre debe ser un entero mayor o igual a 1.');
+      toast.warning(
+        'El número de semestre debe ser un entero mayor o igual a 1.',
+      );
       return;
     }
 
@@ -394,15 +401,17 @@ export function EstructuraSemestralPage() {
             <RefreshCw size={16} />
             <span>Actualizar</span>
           </button>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={() => openCreate()}
-            disabled={!selectedPlanId}
-          >
-            <Plus size={16} />
-            <span>Agregar al Plan</span>
-          </button>
+          {canWriteAcademic && (
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => openCreate()}
+              disabled={!selectedPlanId}
+            >
+              <Plus size={16} />
+              <span>Agregar al Plan</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -535,7 +544,7 @@ export function EstructuraSemestralPage() {
             </div>
             <p className="state-box__desc">
               Elija una carrera con al menos un plan de estudio registrado para
-              visualizar y editar su malla semestral.
+              visualizar su malla semestral.
             </p>
           </div>
         </div>
@@ -549,17 +558,20 @@ export function EstructuraSemestralPage() {
               Este plan aún no tiene asignaturas cargadas
             </div>
             <p className="state-box__desc">
-              Comience agregando la primera asignatura obligatoria o un slot de
-              materia optativa para construir la malla semestral.
+              {canWriteAcademic
+                ? 'Comience agregando la primera asignatura obligatoria o un slot de materia optativa para construir la malla semestral.'
+                : 'Aún no se registraron asignaturas para este plan de estudio.'}
             </p>
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => openCreate(1)}
-            >
-              <Plus size={16} />
-              <span>Agregar al Semestre 1</span>
-            </button>
+            {canWriteAcademic && (
+              <button
+                type="button"
+                className="btn btn--primary"
+                onClick={() => openCreate(1)}
+              >
+                <Plus size={16} />
+                <span>Agregar al Semestre 1</span>
+              </button>
+            )}
           </div>
         </div>
       ) : (
@@ -586,15 +598,17 @@ export function EstructuraSemestralPage() {
                       {semCreditos} créditos
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    className="semester-column__add-btn"
-                    onClick={() => openCreate(semestre)}
-                    title={`Agregar materia al Semestre ${semestre}`}
-                  >
-                    <Plus size={14} />
-                    <span>Agregar</span>
-                  </button>
+                  {canWriteAcademic && (
+                    <button
+                      type="button"
+                      className="semester-column__add-btn"
+                      onClick={() => openCreate(semestre)}
+                      title={`Agregar materia al Semestre ${semestre}`}
+                    >
+                      <Plus size={14} />
+                      <span>Agregar</span>
+                    </button>
+                  )}
                 </header>
 
                 <div className="semester-column__list">
@@ -634,13 +648,14 @@ export function EstructuraSemestralPage() {
                         {item.asignatura ? (
                           <div className="subject-card__details">
                             <span className="subject-card__detail-chip">
-                              <strong>{item.asignatura.creditos}</strong> cr.
+                              Pres.: {item.asignatura.horas_teoricas}
                             </span>
                             <span className="subject-card__detail-chip">
-                              HT: {item.asignatura.horas_teoricas}h
+                              Práct.: {item.asignatura.horas_practicas}
                             </span>
                             <span className="subject-card__detail-chip">
-                              HP: {item.asignatura.horas_practicas}h
+                              <strong>Total: {item.asignatura.creditos}</strong>{' '}
+                              cr.
                             </span>
                           </div>
                         ) : (
@@ -659,26 +674,28 @@ export function EstructuraSemestralPage() {
                           >
                             {item.tipo}
                           </span>
-                          <div className="table-actions">
-                            <button
-                              type="button"
-                              className="btn-icon btn-icon--edit"
-                              onClick={() => openEdit(item)}
-                              title="Editar ubicación, orden o tipo"
-                              aria-label="Editar materia en el plan"
-                            >
-                              <Pencil size={14} />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-icon btn-icon--delete"
-                              onClick={() => setDeleteTarget(item)}
-                              title="Quitar del plan"
-                              aria-label="Quitar materia del plan"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
+                          {canWriteAcademic && (
+                            <div className="table-actions">
+                              <button
+                                type="button"
+                                className="btn-icon btn-icon--edit"
+                                onClick={() => openEdit(item)}
+                                title="Editar ubicación, orden o tipo"
+                                aria-label="Editar materia en el plan"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-icon btn-icon--delete"
+                                onClick={() => setDeleteTarget(item)}
+                                title="Quitar del plan"
+                                aria-label="Quitar materia del plan"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -690,185 +707,192 @@ export function EstructuraSemestralPage() {
         </section>
       )}
 
-      <Modal
-        isOpen={modalOpen}
-        title={
-          editing
-            ? 'Editar Materia en el Plan'
-            : 'Agregar Asignatura / Slot al Plan'
-        }
-        subtitle={
-          selectedPlan
-            ? `${selectedCarrera?.nombre ?? ''} — ${selectedPlan.nombre_plan}`
-            : undefined
-        }
-        onClose={() => !saving && setModalOpen(false)}
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => setModalOpen(false)}
-              disabled={saving}
+      {canWriteAcademic && (
+        <>
+          <Modal
+            isOpen={modalOpen}
+            title={
+              editing
+                ? 'Editar Materia en el Plan'
+                : 'Agregar Asignatura / Slot al Plan'
+            }
+            subtitle={
+              selectedPlan
+                ? `${selectedCarrera?.nombre ?? ''} — ${selectedPlan.nombre_plan}`
+                : undefined
+            }
+            onClose={() => !saving && setModalOpen(false)}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="btn btn--secondary"
+                  onClick={() => setModalOpen(false)}
+                  disabled={saving}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  form="estructura-form"
+                  className="btn btn--primary"
+                  disabled={saving}
+                >
+                  {saving
+                    ? 'Guardando...'
+                    : editing
+                      ? 'Guardar Cambios'
+                      : 'Agregar al Plan'}
+                </button>
+              </>
+            }
+          >
+            <form
+              id="estructura-form"
+              className="form-grid"
+              onSubmit={handleSubmit}
             >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="estructura-form"
-              className="btn btn--primary"
-              disabled={saving}
-            >
-              {saving
-                ? 'Guardando...'
-                : editing
-                  ? 'Guardar Cambios'
-                  : 'Agregar al Plan'}
-            </button>
-          </>
-        }
-      >
-        <form
-          id="estructura-form"
-          className="form-grid"
-          onSubmit={handleSubmit}
-        >
-          <div className="form-group">
-            <label className="form-label" htmlFor="est-semestre">
-              Número de Semestre <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="est-semestre"
-              type="number"
-              min={1}
-              max={20}
-              step={1}
-              className="form-control"
-              value={form.numero_semestre}
-              onChange={(e) => {
-                const val = e.target.value;
-                setForm((prev) => ({
-                  ...prev,
-                  numero_semestre: val,
-                  orden:
-                    !editing && Number(val) >= 1
-                      ? String(getNextOrdenForSemestre(Number(val)))
-                      : prev.orden,
-                }));
-              }}
-              required
-            />
-            {selectedCarrera && (
-              <span className="form-hint">
-                Duración de la carrera: {selectedCarrera.duracion_semestres}{' '}
-                semestres.
-              </span>
-            )}
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="est-semestre">
+                  Número de Semestre <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="est-semestre"
+                  type="number"
+                  min={1}
+                  max={20}
+                  step={1}
+                  className="form-control"
+                  value={form.numero_semestre}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setForm((prev) => ({
+                      ...prev,
+                      numero_semestre: val,
+                      orden:
+                        !editing && Number(val) >= 1
+                          ? String(getNextOrdenForSemestre(Number(val)))
+                          : prev.orden,
+                    }));
+                  }}
+                  required
+                />
+                {selectedCarrera && (
+                  <span className="form-hint">
+                    Duración de la carrera: {selectedCarrera.duracion_semestres}{' '}
+                    semestres.
+                  </span>
+                )}
+              </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="est-orden">
-              Orden en el Semestre <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="est-orden"
-              type="number"
-              min={1}
-              step={1}
-              className="form-control"
-              value={form.orden}
-              onChange={(e) => setForm({ ...form, orden: e.target.value })}
-              required
-            />
-            <span className="form-hint">
-              Posición vertical dentro del semestre.
-            </span>
-          </div>
+              <div className="form-group">
+                <label className="form-label" htmlFor="est-orden">
+                  Orden en el Semestre <span className="form-label__req">*</span>
+                </label>
+                <input
+                  id="est-orden"
+                  type="number"
+                  min={1}
+                  step={1}
+                  className="form-control"
+                  value={form.orden}
+                  onChange={(e) => setForm({ ...form, orden: e.target.value })}
+                  required
+                />
+                <span className="form-hint">
+                  Posición vertical dentro del semestre.
+                </span>
+              </div>
 
-          <div className="form-group form-group--full">
-            <label className="form-label" htmlFor="est-tipo">
-              Tipo en el Plan <span className="form-label__req">*</span>
-            </label>
-            <select
-              id="est-tipo"
-              className="form-control"
-              value={form.tipo}
-              onChange={(e) => {
-                const nextTipo = e.target.value as TipoPlanAsignatura;
-                setForm((prev) => ({
-                  ...prev,
-                  tipo: nextTipo,
-                  es_slot_optativa:
-                    nextTipo === 'OBLIGATORIA' ? false : prev.es_slot_optativa,
-                }));
-              }}
-            >
-              <option value="OBLIGATORIA">OBLIGATORIA</option>
-              <option value="OPTATIVA">OPTATIVA</option>
-            </select>
-          </div>
+              <div className="form-group form-group--full">
+                <label className="form-label" htmlFor="est-tipo">
+                  Tipo en el Plan <span className="form-label__req">*</span>
+                </label>
+                <select
+                  id="est-tipo"
+                  className="form-control"
+                  value={form.tipo}
+                  onChange={(e) => {
+                    const nextTipo = e.target.value as TipoPlanAsignatura;
+                    setForm((prev) => ({
+                      ...prev,
+                      tipo: nextTipo,
+                      es_slot_optativa:
+                        nextTipo === 'OBLIGATORIA'
+                          ? false
+                          : prev.es_slot_optativa,
+                    }));
+                  }}
+                >
+                  <option value="OBLIGATORIA">OBLIGATORIA</option>
+                  <option value="OPTATIVA">OPTATIVA</option>
+                </select>
+              </div>
 
-          <div className="form-group form-group--full">
-            <label className="form-checkbox">
-              <input
-                type="checkbox"
-                checked={form.es_slot_optativa}
-                onChange={(e) => {
-                  const checked = e.target.checked;
-                  setForm((prev) => ({
-                    ...prev,
-                    es_slot_optativa: checked,
-                    tipo: checked ? 'OPTATIVA' : prev.tipo,
-                    asignatura_id: checked
-                      ? ''
-                      : prev.asignatura_id ||
-                        (asignaturas[0] ? String(asignaturas[0].id) : ''),
-                  }));
-                }}
-              />
-              <span>
-                Slot de OPTATIVA sin asignatura fija (espacio libre para
-                electiva)
-              </span>
-            </label>
-          </div>
+              <div className="form-group form-group--full">
+                <label className="form-checkbox">
+                  <input
+                    type="checkbox"
+                    checked={form.es_slot_optativa}
+                    onChange={(e) => {
+                      const checked = e.target.checked;
+                      setForm((prev) => ({
+                        ...prev,
+                        es_slot_optativa: checked,
+                        tipo: checked ? 'OPTATIVA' : prev.tipo,
+                        asignatura_id: checked
+                          ? ''
+                          : prev.asignatura_id ||
+                            (asignaturas[0] ? String(asignaturas[0].id) : ''),
+                      }));
+                    }}
+                  />
+                  <span>
+                    Slot de OPTATIVA sin asignatura fija (espacio libre para
+                    electiva)
+                  </span>
+                </label>
+              </div>
 
-          {!form.es_slot_optativa && (
-            <div className="form-group form-group--full">
-              <label className="form-label" htmlFor="est-asignatura">
-                Asignatura del Catálogo <span className="form-label__req">*</span>
-              </label>
-              <select
-                id="est-asignatura"
-                className="form-control"
-                value={form.asignatura_id}
-                onChange={(e) =>
-                  setForm({ ...form, asignatura_id: e.target.value })
-                }
-                required
-              >
-                <option value="">Seleccione una asignatura...</option>
-                {asignaturas.map((a) => (
-                  <option key={a.id} value={String(a.id)}>
-                    {a.codigo} — {a.nombre} ({a.creditos} cr. · HT:
-                    {a.horas_teoricas} / HP:{a.horas_practicas})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-        </form>
-      </Modal>
+              {!form.es_slot_optativa && (
+                <div className="form-group form-group--full">
+                  <label className="form-label" htmlFor="est-asignatura">
+                    Asignatura del Catálogo{' '}
+                    <span className="form-label__req">*</span>
+                  </label>
+                  <select
+                    id="est-asignatura"
+                    className="form-control"
+                    value={form.asignatura_id}
+                    onChange={(e) =>
+                      setForm({ ...form, asignatura_id: e.target.value })
+                    }
+                    required
+                  >
+                    <option value="">Seleccione una asignatura...</option>
+                    {asignaturas.map((a) => (
+                      <option key={a.id} value={String(a.id)}>
+                        {a.codigo} — {a.nombre} (Total: {a.creditos} cr. ·
+                        Pres.: {a.horas_teoricas} / Práct.: {a.horas_practicas})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </form>
+          </Modal>
 
-      <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        title="Quitar materia del Plan de Estudio"
-        message={`¿Está seguro de que desea quitar "${getItemLabel(deleteTarget)}" del Semestre ${deleteTarget?.numero_semestre ?? ''}? La asignatura permanecerá en el catálogo maestro.`}
-        confirmLabel="Sí, quitar"
-        loading={deleting}
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
-      />
+          <ConfirmDialog
+            isOpen={Boolean(deleteTarget)}
+            title="Quitar materia del Plan de Estudio"
+            message={`¿Está seguro de que desea quitar "${getItemLabel(deleteTarget)}" del Semestre ${deleteTarget?.numero_semestre ?? ''}? La asignatura permanecerá en el catálogo maestro.`}
+            confirmLabel="Sí, quitar"
+            loading={deleting}
+            onConfirm={() => void handleDelete()}
+            onCancel={() => setDeleteTarget(null)}
+          />
+        </>
+      )}
     </div>
   );
 }

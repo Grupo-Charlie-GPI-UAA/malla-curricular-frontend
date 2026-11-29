@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
+import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import { rolesService, usuariosService } from '../services/endpoints';
@@ -18,6 +19,11 @@ import type {
   UpdateUsuarioPayload,
   Usuario,
 } from '../types/models';
+import {
+  getUserPermissions,
+  normalizeRoleName,
+  ROLES,
+} from '../utils/permissions';
 
 interface UsuarioFormState {
   nombre_completo: string;
@@ -38,6 +44,10 @@ const EMPTY_FORM: UsuarioFormState = {
 };
 
 export function UsuariosPage() {
+  const { usuario: currentUser } = useAuth();
+  const { canDeleteUsuarios, canAssignAdminRole } =
+    getUserPermissions(currentUser);
+
   const toast = useToast();
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [roles, setRoles] = useState<Rol[]>([]);
@@ -52,6 +62,14 @@ export function UsuariosPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<Usuario | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const assignableRoles = useMemo(
+    () =>
+      canAssignAdminRole
+        ? roles
+        : roles.filter((r) => normalizeRoleName(r.nombre) !== ROLES.ADMIN),
+    [roles, canAssignAdminRole],
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -118,7 +136,7 @@ export function UsuariosPage() {
     setEditing(null);
     setForm({
       ...EMPTY_FORM,
-      rol_id: roles[0] ? String(roles[0].id) : '',
+      rol_id: assignableRoles[0] ? String(assignableRoles[0].id) : '',
     });
     setModalOpen(true);
   };
@@ -312,53 +330,67 @@ export function UsuariosPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((u) => (
-                  <tr key={u.id}>
-                    <td>
-                      <strong>{u.nombre_completo}</strong>
-                    </td>
-                    <td>
-                      <code>{u.ci}</code>
-                    </td>
-                    <td>{u.email}</td>
-                    <td>
-                      <span className="badge badge--primary">
-                        {u.rol?.nombre ?? `Rol #${u.rol_id}`}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          u.activo ? 'badge--success' : 'badge--danger'
-                        }`}
-                      >
-                        {u.activo ? 'Activo' : 'Inactivo'}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div className="table-actions">
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--edit"
-                          onClick={() => openEdit(u)}
-                          title="Editar usuario"
-                          aria-label={`Editar usuario ${u.nombre_completo}`}
+                {filtered.map((u) => {
+                  const isTargetAdmin =
+                    normalizeRoleName(u.rol?.nombre) === ROLES.ADMIN;
+                  const canEditRow = canAssignAdminRole || !isTargetAdmin;
+
+                  return (
+                    <tr key={u.id}>
+                      <td>
+                        <strong>{u.nombre_completo}</strong>
+                      </td>
+                      <td>
+                        <code>{u.ci}</code>
+                      </td>
+                      <td>{u.email}</td>
+                      <td>
+                        <span className="badge badge--primary">
+                          {u.rol?.nombre ?? `Rol #${u.rol_id}`}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            u.activo ? 'badge--success' : 'badge--danger'
+                          }`}
                         >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--delete"
-                          onClick={() => setDeleteTarget(u)}
-                          title="Eliminar usuario"
-                          aria-label={`Eliminar usuario ${u.nombre_completo}`}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {u.activo ? 'Activo' : 'Inactivo'}
+                        </span>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="table-actions">
+                          {canEditRow ? (
+                            <button
+                              type="button"
+                              className="btn-icon btn-icon--edit"
+                              onClick={() => openEdit(u)}
+                              title="Editar usuario"
+                              aria-label={`Editar usuario ${u.nombre_completo}`}
+                            >
+                              <Pencil size={15} />
+                            </button>
+                          ) : (
+                            <span className="badge badge--neutral">
+                              Solo Admin
+                            </span>
+                          )}
+                          {canDeleteUsuarios && (
+                            <button
+                              type="button"
+                              className="btn-icon btn-icon--delete"
+                              onClick={() => setDeleteTarget(u)}
+                              title="Eliminar usuario"
+                              aria-label={`Eliminar usuario ${u.nombre_completo}`}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -446,7 +478,7 @@ export function UsuariosPage() {
               required
             >
               <option value="">Seleccione un rol...</option>
-              {roles.map((r) => (
+              {assignableRoles.map((r) => (
                 <option key={r.id} value={String(r.id)}>
                   {r.nombre} {!r.activo ? '(Inactivo)' : ''}
                 </option>
@@ -510,14 +542,16 @@ export function UsuariosPage() {
         </form>
       </Modal>
 
-      <ConfirmDialog
-        isOpen={Boolean(deleteTarget)}
-        title="Confirmar eliminación de usuario"
-        message={`¿Está seguro de que desea eliminar al usuario "${deleteTarget?.nombre_completo ?? ''}" (${deleteTarget?.email ?? ''})? Esta acción no se puede deshacer.`}
-        loading={deleting}
-        onConfirm={() => void handleDelete()}
-        onCancel={() => setDeleteTarget(null)}
-      />
+      {canDeleteUsuarios && (
+        <ConfirmDialog
+          isOpen={Boolean(deleteTarget)}
+          title="Confirmar eliminación de usuario"
+          message={`¿Está seguro de que desea eliminar al usuario "${deleteTarget?.nombre_completo ?? ''}" (${deleteTarget?.email ?? ''})? Esta acción no se puede deshacer.`}
+          loading={deleting}
+          onConfirm={() => void handleDelete()}
+          onCancel={() => setDeleteTarget(null)}
+        />
+      )}
     </div>
   );
 }
