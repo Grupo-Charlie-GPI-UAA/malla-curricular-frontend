@@ -323,7 +323,7 @@ export function CarrerasPage() {
                       <span className="badge badge--primary">
                         {c.facultad?.codigo ?? `#${c.facultad_id}`}
                       </span>{' '}
-                      <span style={{ fontSize: 12.5, color: 'var(--text-secondary)' }}>
+                      <span style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
                         {c.facultad?.nombre ?? ''}
                       </span>
                     </td>

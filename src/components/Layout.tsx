@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import uaaLogo from '../assets/logo-uaa-institucional.png.png';
 import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getManualForPath } from '../data/manualUsuario';
@@ -41,7 +42,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
 
   const handleLogout = () => {
     logout();
-    toast.info('Sesión cerrada correctamente.', 'Hasta pronto');
+    toast.info('Sesión cerrada correctamente.', 'Sesión finalizada');
     navigate('/login', { replace: true });
   };
 
@@ -61,12 +62,18 @@ export function Layout({ onOpenManual }: LayoutProps) {
 
       <aside className={`sidebar ${sidebarOpen ? 'sidebar--open' : ''}`}>
         <div className="sidebar__brand">
-          <div className="sidebar__logo">
-            <GraduationCap size={23} />
-          </div>
-          <div>
-            <div className="sidebar__brand-title">Malla Curricular</div>
-            <div className="sidebar__brand-sub">UAA · Incremento 1</div>
+          <img
+            src={uaaLogo}
+            alt="Escudo UAA"
+            className="sidebar__crest"
+          />
+          <div className="sidebar__brand-text">
+            <div className="sidebar__brand-title">
+              Universidad Autónoma de Asunción
+            </div>
+            <div className="sidebar__brand-sub">
+              Gestión de Malla Curricular
+            </div>
           </div>
           <button
             type="button"
@@ -74,7 +81,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
             onClick={closeSidebar}
             aria-label="Cerrar menú lateral"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
@@ -89,7 +96,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   className={navLinkClass}
                   onClick={closeSidebar}
                 >
-                  <LayoutDashboard size={18} />
+                  <LayoutDashboard size={17} />
                   <span>Menú Principal</span>
                 </NavLink>
               </li>
@@ -107,7 +114,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   className={navLinkClass}
                   onClick={closeSidebar}
                 >
-                  <ShieldCheck size={18} />
+                  <ShieldCheck size={17} />
                   <span>Gestor de Roles</span>
                 </NavLink>
               </li>
@@ -117,7 +124,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   className={navLinkClass}
                   onClick={closeSidebar}
                 >
-                  <Users size={18} />
+                  <Users size={17} />
                   <span>Gestor de Usuarios</span>
                 </NavLink>
               </li>
@@ -135,7 +142,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   className={navLinkClass}
                   onClick={closeSidebar}
                 >
-                  <Building2 size={18} />
+                  <Building2 size={17} />
                   <span>Facultades</span>
                 </NavLink>
               </li>
@@ -145,7 +152,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   className={navLinkClass}
                   onClick={closeSidebar}
                 >
-                  <GraduationCap size={18} />
+                  <GraduationCap size={17} />
                   <span>Directorio de Carreras</span>
                 </NavLink>
               </li>
@@ -155,7 +162,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   className={navLinkClass}
                   onClick={closeSidebar}
                 >
-                  <FileSpreadsheet size={18} />
+                  <FileSpreadsheet size={17} />
                   <span>Planes de Estudio</span>
                 </NavLink>
               </li>
@@ -171,7 +178,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   className={navLinkClass}
                   onClick={closeSidebar}
                 >
-                  <BookMarked size={18} />
+                  <BookMarked size={17} />
                   <span>Ficha de Materias</span>
                 </NavLink>
               </li>
@@ -181,7 +188,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   className={navLinkClass}
                   onClick={closeSidebar}
                 >
-                  <LayoutGrid size={18} />
+                  <LayoutGrid size={17} />
                   <span>Estructura Semestral</span>
                 </NavLink>
               </li>
@@ -212,7 +219,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
             className="sidebar__logout-btn"
             onClick={handleLogout}
           >
-            <LogOut size={16} />
+            <LogOut size={15} />
             <span>Cerrar Sesión</span>
           </button>
         </div>
@@ -229,6 +236,11 @@ export function Layout({ onOpenManual }: LayoutProps) {
             >
               <Menu size={20} />
             </button>
+            <img
+              src={uaaLogo}
+              alt="Escudo UAA"
+              className="topbar__mobile-crest"
+            />
             <div className="topbar__breadcrumb">
               <span className="topbar__module">{currentManual.modulo}</span>
               <span className="topbar__title">{currentManual.titulo}</span>
@@ -244,7 +256,8 @@ export function Layout({ onOpenManual }: LayoutProps) {
             >
               <HelpCircle size={16} />
               <span className="f1-button__kbd">F1</span>
-              <span className="f1-button__label">Manual de Usuario</span>
+              <span className="f1-button__label-full">Manual de Usuario</span>
+              <span className="f1-button__label-short">Manual</span>
             </button>
 
             <div className="topbar__user-pill">

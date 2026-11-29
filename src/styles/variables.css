@@ -1,61 +1,58 @@
 :root {
-  /* Paleta Institucional UAA */
-  --uaa-navy: #0f294a;
-  --uaa-navy-dark: #091b33;
-  --uaa-navy-light: #1a3c6b;
-  --uaa-blue: #1d4ed8;
-  --uaa-blue-hover: #1e40af;
-  --uaa-blue-soft: #eff6ff;
-  --uaa-blue-border: #bfdbfe;
+  /* Identidad Institucional UAA */
+  --uaa-red: #a61c1c;
+  --uaa-red-hover: #8b1616;
+  --uaa-red-bright: #b91c1c;
+  --uaa-red-soft: #fef2f2;
+  --uaa-red-border: #f5c2c2;
 
-  /* Superficies y Neutros */
-  --bg-app: #f4f6f9;
+  /* Tinta y Neutros Académicos */
+  --ink-primary: #1e293b;
+  --ink-strong: #0f172a;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+
+  /* Superficies y Bordes Finos */
+  --bg-app: #f6f7f9;
   --bg-surface: #ffffff;
-  --bg-muted: #f8fafc;
+  --bg-subtle: #f8fafc;
   --bg-hover: #f1f5f9;
-  --border-color: #e2e8f0;
+  --border-color: #dce2e8;
   --border-strong: #cbd5e1;
 
-  /* Tipografía */
-  --text-primary: #0f172a;
-  --text-secondary: #475569;
-  --text-muted: #64748b;
-  --text-on-dark: #f8fafc;
-  --text-on-dark-muted: #cbd5e1;
-
-  /* Estados */
-  --success: #15803d;
-  --success-bg: #dcfce7;
+  /* Estados Semánticos Sobrios */
+  --success: #166534;
+  --success-bg: #f0fdf4;
   --success-border: #bbf7d0;
 
   --danger: #b91c1c;
   --danger-hover: #991b1b;
-  --danger-bg: #fee2e2;
+  --danger-bg: #fef2f2;
   --danger-border: #fecaca;
 
-  --warning: #b45309;
-  --warning-bg: #fef3c7;
+  --warning: #92400e;
+  --warning-bg: #fffbeb;
   --warning-border: #fde68a;
 
-  --info: #0369a1;
-  --info-bg: #e0f2fe;
-  --info-border: #bae6fd;
+  --info: #1e40af;
+  --info-bg: #eff6ff;
+  --info-border: #bfdbfe;
 
-  /* Sombras */
-  --shadow-xs: 0 1px 2px rgba(15, 41, 74, 0.05);
-  --shadow-sm: 0 2px 6px rgba(15, 41, 74, 0.07), 0 1px 2px rgba(15, 41, 74, 0.04);
-  --shadow-md: 0 8px 20px rgba(15, 41, 74, 0.08), 0 2px 6px rgba(15, 41, 74, 0.04);
-  --shadow-lg: 0 20px 45px rgba(9, 27, 51, 0.22), 0 6px 14px rgba(9, 27, 51, 0.12);
+  /* Elevación mínima (solo modales y notificaciones) */
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-modal: 0 14px 36px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+  --shadow-toast: 0 6px 18px rgba(15, 23, 42, 0.1);
 
   /* Dimensiones */
-  --sidebar-width: 272px;
-  --topbar-height: 66px;
+  --sidebar-width: 268px;
+  --topbar-height: 62px;
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
   --radius-full: 9999px;
 
-  /* Fuentes */
-  --font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  /* Tipografía */
+  --font-heading: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
 }
