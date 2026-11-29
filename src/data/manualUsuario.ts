@@ -47,7 +47,7 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
   '/': {
     ruta: '/',
     modulo: 'Inicio — Menú Principal',
-    titulo: 'Panel Principal (Dashboard)',
+    titulo: 'Panel Principal',
     resumen:
       'El Panel Principal ofrece una vista general del estado actual de la base de datos académica (cantidad de roles, usuarios, facultades, carreras, planes de estudio y asignaturas) junto con accesos directos organizados según los tres módulos del Incremento 1.',
     secciones: [
