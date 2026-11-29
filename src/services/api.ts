@@ -3,7 +3,14 @@ import axios, { AxiosError } from 'axios';
 export const TOKEN_STORAGE_KEY = 'uaa_access_token';
 export const USER_STORAGE_KEY = 'uaa_usuario';
 
-const baseURL = import.meta.env.VITE_API_URL || 'http://localhost:3000/api';
+const configuredApiUrl = (import.meta.env.VITE_API_URL ?? '')
+  .trim()
+  .replace(/\/+$/, '');
+const baseURL = configuredApiUrl
+  ? configuredApiUrl.endsWith('/api')
+    ? configuredApiUrl
+    : `${configuredApiUrl}/api`
+  : '/api';
 
 export const api = axios.create({
   baseURL,
