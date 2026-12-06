@@ -77,7 +77,7 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     modulo: 'Módulo 1 — Control de Acceso',
     titulo: 'Gestor de Roles',
     resumen:
-      'Permite administrar los perfiles o roles de acceso del sistema (por ejemplo: ADMIN, DIRECTOR, ESTUDIANTE). Cada usuario registrado debe pertenecer obligatoriamente a un rol.',
+      'Permite administrar los perfiles o roles de acceso del sistema (por ejemplo: ADMIN, COORDINADOR, ESTUDIANTE). Cada usuario registrado debe pertenecer obligatoriamente a un rol.',
     secciones: [
       {
         titulo: 'Consultar y buscar roles',
@@ -114,7 +114,7 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
       },
     ],
     consejos: [
-      'Mantenga nombres de rol breves y claros en mayúsculas (ej. ADMIN, DIRECTOR, SECRETARIA) para facilitar su identificación en el sistema.',
+      'Mantenga nombres de rol breves y claros en mayúsculas (ej. ADMIN, COORDINADOR, SECRETARIA) para facilitar su identificación en el sistema.',
     ],
   },
 
@@ -312,7 +312,7 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
         titulo: 'Crear una nueva asignatura',
         pasos: [
           'Presione el botón "+ Nueva Asignatura" (disponible para roles ADMIN y COORDINADOR).',
-          'Complete Código único, Nombre de la materia, Créditos Presenciales, Créditos de Práctica y Total Créditos (se calcula automáticamente y puede ajustarse manualmente si es necesario).',
+          'Complete Código único, Nombre de la materia, Créditos Presenciales y Créditos de Práctica; el Total Créditos se calcula automáticamente como la suma de ambos.',
           'Confirme el estado Activo y haga clic en "Guardar Asignatura".',
         ],
       },

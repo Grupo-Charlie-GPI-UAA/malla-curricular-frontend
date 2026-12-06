@@ -437,7 +437,9 @@ export function EstructuraSemestralPage() {
             }}
             disabled={loadingInit}
           >
-            {carreras.length === 0 ? (
+            {loadingInit ? (
+              <option value="">Cargando carreras...</option>
+            ) : carreras.length === 0 ? (
               <option value="">No hay carreras registradas</option>
             ) : (
               carreras.map((c) => (

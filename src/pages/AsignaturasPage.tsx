@@ -21,7 +21,6 @@ interface AsignaturaFormState {
   nombre: string;
   horas_teoricas: string;
   horas_practicas: string;
-  creditos: string;
   activo: boolean;
 }
 
@@ -30,7 +29,6 @@ const EMPTY_FORM: AsignaturaFormState = {
   nombre: '',
   horas_teoricas: '2',
   horas_practicas: '2',
-  creditos: '4',
   activo: true,
 };
 
@@ -47,8 +45,11 @@ export function AsignaturasPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Asignatura | null>(null);
   const [form, setForm] = useState<AsignaturaFormState>(EMPTY_FORM);
-  const [creditosManual, setCreditosManual] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const totalCreditos =
+    Math.max(0, Number(form.horas_teoricas) || 0) +
+    Math.max(0, Number(form.horas_practicas) || 0);
 
   const [deleteTarget, setDeleteTarget] = useState<Asignatura | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -106,7 +107,6 @@ export function AsignaturasPage() {
   const openCreate = () => {
     setEditing(null);
     setForm(EMPTY_FORM);
-    setCreditosManual(false);
     setModalOpen(true);
   };
 
@@ -117,52 +117,18 @@ export function AsignaturasPage() {
       nombre: asig.nombre,
       horas_teoricas: String(asig.horas_teoricas),
       horas_practicas: String(asig.horas_practicas),
-      creditos: String(asig.creditos),
       activo: asig.activo,
     });
-    setCreditosManual(
-      asig.creditos !== asig.horas_teoricas + asig.horas_practicas,
-    );
     setModalOpen(true);
-  };
-
-  const updatePresenciales = (val: string) => {
-    setForm((prev) => {
-      const pres = Number(val);
-      const prac = Number(prev.horas_practicas);
-      const nextCreditos =
-        !creditosManual && Number.isFinite(pres) && Number.isFinite(prac)
-          ? String(Math.max(0, pres) + Math.max(0, prac))
-          : prev.creditos;
-      return {
-        ...prev,
-        horas_teoricas: val,
-        creditos: nextCreditos,
-      };
-    });
-  };
-
-  const updatePractica = (val: string) => {
-    setForm((prev) => {
-      const pres = Number(prev.horas_teoricas);
-      const prac = Number(val);
-      const nextCreditos =
-        !creditosManual && Number.isFinite(pres) && Number.isFinite(prac)
-          ? String(Math.max(0, pres) + Math.max(0, prac))
-          : prev.creditos;
-      return {
-        ...prev,
-        horas_practicas: val,
-        creditos: nextCreditos,
-      };
-    });
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const creditos = Number(form.creditos);
     const horasTeoricas = Number(form.horas_teoricas);
     const horasPracticas = Number(form.horas_practicas);
+    const creditos =
+      Math.max(0, Number(form.horas_teoricas) || 0) +
+      Math.max(0, Number(form.horas_practicas) || 0);
 
     if (!form.codigo.trim() || !form.nombre.trim()) {
       toast.warning('El código y el nombre de la asignatura son obligatorios.');
@@ -170,15 +136,15 @@ export function AsignaturasPage() {
     }
 
     if (
-      !Number.isInteger(creditos) ||
-      creditos < 0 ||
+      form.horas_teoricas.trim() === '' ||
+      form.horas_practicas.trim() === '' ||
       !Number.isInteger(horasTeoricas) ||
       horasTeoricas < 0 ||
       !Number.isInteger(horasPracticas) ||
       horasPracticas < 0
     ) {
       toast.warning(
-        'Créditos presenciales, créditos de práctica y total de créditos deben ser enteros mayores o iguales a 0.',
+        'Créditos presenciales y créditos de práctica deben ser enteros mayores o iguales a 0.',
       );
       return;
     }
@@ -447,7 +413,7 @@ export function AsignaturasPage() {
 
               <div className="form-group">
                 <label className="form-label" htmlFor="asig-creditos">
-                  Total Créditos <span className="form-label__req">*</span>
+                  Total Créditos
                 </label>
                 <input
                   id="asig-creditos"
@@ -455,15 +421,11 @@ export function AsignaturasPage() {
                   min={0}
                   step={1}
                   className="form-control"
-                  value={form.creditos}
-                  onChange={(e) => {
-                    setCreditosManual(true);
-                    setForm({ ...form, creditos: e.target.value });
-                  }}
-                  required
+                  value={totalCreditos}
+                  readOnly
                 />
                 <span className="form-hint">
-                  Se calcula automáticamente al editar presenciales/práctica (puede ajustarlo manualmente).
+                  Calculado automáticamente como la suma de créditos presenciales y de práctica.
                 </span>
               </div>
 
@@ -494,7 +456,9 @@ export function AsignaturasPage() {
                   step={1}
                   className="form-control"
                   value={form.horas_teoricas}
-                  onChange={(e) => updatePresenciales(e.target.value)}
+                  onChange={(e) =>
+                    setForm({ ...form, horas_teoricas: e.target.value })
+                  }
                   required
                 />
               </div>
@@ -510,7 +474,9 @@ export function AsignaturasPage() {
                   step={1}
                   className="form-control"
                   value={form.horas_practicas}
-                  onChange={(e) => updatePractica(e.target.value)}
+                  onChange={(e) =>
+                    setForm({ ...form, horas_practicas: e.target.value })
+                  }
                   required
                 />
               </div>
