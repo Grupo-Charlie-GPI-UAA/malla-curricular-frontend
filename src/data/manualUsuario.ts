@@ -477,10 +477,10 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
       },
     ],
     consejos: [
-      'Verifique la matrícula y la cédula de identidad para asegurarse de consultar al estudiante correcto.',
-      'Los créditos aprobados corresponden a las asignaturas que figuran con estado APROBADA.',
-      'Los registros visibles actualmente son datos de prueba. La conexión con los historiales oficiales se incorporará mediante el backend.',
-    ],
+  'Verifique la matrícula y la cédula de identidad para asegurarse de consultar al estudiante correcto.',
+  'Los créditos aprobados corresponden a las asignaturas que figuran con estado APROBADA.',
+  'Revise los períodos académicos y las calificaciones para realizar un seguimiento adecuado del avance del estudiante.',
+],
   },
 };
 
