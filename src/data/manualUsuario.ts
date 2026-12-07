@@ -1,3 +1,4 @@
+
 export interface ManualStepSection {
   titulo: string;
   pasos: string[];
@@ -382,6 +383,175 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
       'El campo "Orden" determina la posición de arriba hacia abajo dentro de cada columna de semestre.',
     ],
   },
+
+  '/prerrequisitos': {
+    ruta: '/prerrequisitos',
+    modulo: 'Módulo 4 — Prerrequisitos',
+    titulo: 'Matriz de Prerrequisitos',
+    resumen:
+      'Permite consultar y administrar las relaciones de prerrequisitos entre las asignaturas de los planes de estudio.',
+    secciones: [
+      {
+        titulo: 'Consultar y buscar prerrequisitos',
+        pasos: [
+          'Al ingresar a la pantalla se muestra la matriz con las relaciones entre las asignaturas y sus respectivos prerrequisitos.',
+          'Utilice el buscador para localizar una asignatura por su código o nombre.',
+          'Revise las columnas de asignatura y prerrequisito para identificar qué materia debe aprobarse antes de cursar otra.',
+        ],
+      },
+      {
+        titulo: 'Registrar un prerrequisito',
+        pasos: [
+          'Presione el botón para agregar un nuevo prerrequisito.',
+          'Seleccione la asignatura a la que desea establecerle un prerrequisito.',
+          'Seleccione la asignatura que deberá aprobarse previamente.',
+          'Verifique que la relación sea correcta y confirme el registro.',
+        ],
+      },
+      {
+        titulo: 'Editar o eliminar una relación',
+        pasos: [
+          'Localice la relación que desea modificar o quitar.',
+          'Utilice los botones Editar o Eliminar de la fila correspondiente.',
+          'Confirme los cambios o la eliminación según corresponda.',
+        ],
+      },
+    ],
+    consejos: [
+      'Verifique que la asignatura seleccionada como prerrequisito corresponda al plan de estudio adecuado.',
+      'Evite establecer relaciones circulares entre asignaturas.',
+      'Revise que los prerrequisitos estén correctamente asociados a cada asignatura.',
+    ],
+  },
+
+  '/correlativas': {
+    ruta: '/correlativas',
+    modulo: 'Módulo 4 — Matriz de Prerrequisitos',
+    titulo: 'Correlativas Directas',
+    resumen:
+      'Permite definir qué materias deben estar aprobadas para poder cursar otra dentro de un Plan de Estudio. Cada correlativa vincula una materia con su requisito, y ambas deben pertenecer al mismo plan.',
+    secciones: [
+      {
+        titulo: 'Consultar las correlativas de un plan',
+        pasos: [
+          'Seleccione la Carrera y luego el Plan de Estudio en el panel superior.',
+          'La tabla muestra cada correlativa: la materia, la materia que exige tener aprobada y el semestre de cada una.',
+          'Use el buscador para filtrar por código o nombre de la materia o del requisito.',
+          'Con el filtro Solo con advertencia puede revisar las correlativas cuyo requisito está en el mismo semestre o en uno posterior.',
+        ],
+      },
+      {
+        titulo: 'Registrar una nueva correlativa',
+        pasos: [
+          'Haga clic en Nueva Correlativa.',
+          'Seleccione la materia que se quiere habilitar.',
+          'Seleccione la materia que debe estar aprobada previamente.',
+          'Revise las advertencias y haga clic en Registrar.',
+        ],
+      },
+      {
+        titulo: 'Editar o eliminar una correlativa',
+        pasos: [
+          'Presione Editar para modificar la materia o el requisito.',
+          'Presione Eliminar para quitar el vínculo y confirme la acción.',
+          'Las dos materias siguen perteneciendo al plan.',
+        ],
+      },
+    ],
+    consejos: [
+      'El sistema no permite que una materia sea correlativa de sí misma ni registrar dos veces la misma correlativa.',
+      'Tampoco permite ciclos entre asignaturas.',
+      'Los espacios optativos sin asignatura fija no admiten correlativas.',
+      'Si una materia se quita del plan en la Estructura Semestral, sus correlativas se eliminan automáticamente.',
+    ],
+  },
+
+  '/creditos-minimos': {
+    ruta: '/creditos-minimos',
+    modulo: 'Módulo 4 — Matriz de Prerrequisitos',
+    titulo: 'Créditos Mínimos',
+    resumen:
+      'Permite definir cuántos créditos aprobados necesita el estudiante para habilitar una materia del plan. Cada materia admite una sola condición de créditos.',
+    secciones: [
+      {
+        titulo: 'Consultar las condiciones de un plan',
+        pasos: [
+          'Seleccione la Carrera y luego el Plan de Estudio en el panel superior.',
+          'La tabla muestra cada materia con sus créditos mínimos y qué porcentaje representan del total de créditos del plan.',
+          'Use el buscador para filtrar por código o nombre de la materia.',
+        ],
+      },
+      {
+        titulo: 'Registrar una condición de créditos',
+        pasos: [
+          'Haga clic en Nueva Condición.',
+          'Elija la materia que se habilita.',
+          'Ingrese los créditos mínimos aprobados.',
+          'Haga clic en Registrar.',
+        ],
+      },
+      {
+        titulo: 'Editar o eliminar una condición',
+        pasos: [
+          'Presione Editar para modificar los créditos.',
+          'Presione Eliminar para quitar la condición y confirme la acción.',
+          'La materia sigue perteneciendo al plan.',
+        ],
+      },
+    ],
+    consejos: [
+      'El total de créditos del plan limita el valor máximo permitido.',
+      'Si una materia se quita del plan en la Estructura Semestral, su condición de créditos se elimina automáticamente.',
+    ],
+  },
+
+  '/historial-academico': {
+    ruta: '/historial-academico',
+    modulo: 'Módulo 5 — Historial Académico',
+    titulo: 'Historial Académico',
+    resumen:
+      'Permite consultar y administrar los registros del historial académico de los estudiantes, incluyendo materias, períodos, calificaciones, estados e intentos.',
+    secciones: [
+      {
+        titulo: 'Consultar el historial académico',
+        pasos: [
+          'Al ingresar a la pantalla podrá consultar los registros académicos disponibles.',
+          'Utilice el buscador para localizar los registros de un estudiante.',
+          'Revise la información de estudiante, materia, período, nota, estado e intento.',
+        ],
+      },
+      {
+        titulo: 'Registrar un historial académico',
+        pasos: [
+          'Utilice la opción para agregar un nuevo registro.',
+          'Complete los datos del estudiante y de la asignatura.',
+          'Indique el período académico, la nota, el estado y el intento correspondiente.',
+          'Verifique los datos antes de guardar.',
+        ],
+      },
+      {
+        titulo: 'Editar o eliminar un registro',
+        pasos: [
+          'Localice el registro que desea modificar.',
+          'Presione Editar y actualice los datos necesarios.',
+          'Para quitar un registro, presione Eliminar y confirme la operación.',
+        ],
+      },
+      {
+        titulo: 'Importar registros',
+        pasos: [
+          'Utilice la opción de importar para seleccionar el archivo JSON correspondiente.',
+          'Verifique que el archivo tenga la estructura esperada.',
+          'Confirme la importación y revise los registros cargados.',
+        ],
+      },
+    ],
+    consejos: [
+      'Verifique que el estudiante y la materia correspondan al registro que desea consultar o modificar.',
+      'Revise cuidadosamente el período, la nota, el estado y el número de intento.',
+      'Los datos del historial deben coincidir con los registros académicos oficiales.',
+    ],
+  },
 };
 
 export const MANUAL_ROUTES_ORDER = [
@@ -394,6 +564,10 @@ export const MANUAL_ROUTES_ORDER = [
   '/planes-estudio',
   '/asignaturas',
   '/estructura-semestral',
+  '/prerrequisitos',
+  '/correlativas',
+  '/creditos-minimos',
+  '/historial-academico',
 ] as const;
 
 export function getManualForPath(pathname: string): ManualPantalla {
@@ -401,5 +575,6 @@ export function getManualForPath(pathname: string): ManualPantalla {
     pathname.length > 1 && pathname.endsWith('/')
       ? pathname.slice(0, -1)
       : pathname;
+
   return MANUAL_USUARIO[normalized] ?? MANUAL_USUARIO['/'];
 }

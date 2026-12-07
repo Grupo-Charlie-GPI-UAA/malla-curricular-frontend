@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -5,8 +6,12 @@ import {
   BookOpen,
   Building2,
   FileSpreadsheet,
+  Gauge,
+  GitBranch,
+  GitMerge,
   GraduationCap,
   HelpCircle,
+  History,
   LayoutDashboard,
   LayoutGrid,
   LogOut,
@@ -15,6 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+
 import uaaLogo from '../assets/logo-uaa-institucional.png.png';
 import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
@@ -27,8 +33,13 @@ interface LayoutProps {
 
 function getInitials(name?: string): string {
   if (!name) return 'U';
+
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+
+  if (parts.length === 1) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
@@ -37,6 +48,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
   const toast = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const permissions = getUserPermissions(usuario);
@@ -69,6 +81,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
             alt="Escudo UAA"
             className="sidebar__crest"
           />
+
           <div className="sidebar__brand-text">
             <div className="sidebar__brand-title">
               Universidad Autónoma de Asunción
@@ -77,6 +90,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
               Gestión de Malla Curricular
             </div>
           </div>
+
           <button
             type="button"
             className="sidebar__close-mobile"
@@ -88,8 +102,10 @@ export function Layout({ onOpenManual }: LayoutProps) {
         </div>
 
         <nav className="sidebar__nav" aria-label="Menú principal">
+          {/* General */}
           <div>
             <div className="sidebar__group-label">General</div>
+
             <ul className="sidebar__list">
               <li>
                 <NavLink
@@ -105,11 +121,13 @@ export function Layout({ onOpenManual }: LayoutProps) {
             </ul>
           </div>
 
+          {/* Módulo 1: Control de Acceso */}
           {permissions.canSeeControlAcceso && (
             <div>
               <div className="sidebar__group-label">
                 Módulo 1 · Control de Acceso
               </div>
+
               <ul className="sidebar__list">
                 {permissions.canAccessRoles && (
                   <li>
@@ -123,6 +141,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                     </NavLink>
                   </li>
                 )}
+
                 {permissions.canAccessUsuarios && (
                   <li>
                     <NavLink
@@ -139,10 +158,12 @@ export function Layout({ onOpenManual }: LayoutProps) {
             </div>
           )}
 
+          {/* Módulo 2: Estructura Académica */}
           <div>
             <div className="sidebar__group-label">
               Módulo 2 · Estructura Académica
             </div>
+
             <ul className="sidebar__list">
               <li>
                 <NavLink
@@ -154,6 +175,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   <span>Facultades</span>
                 </NavLink>
               </li>
+
               <li>
                 <NavLink
                   to="/carreras"
@@ -164,6 +186,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   <span>Directorio de Carreras</span>
                 </NavLink>
               </li>
+
               <li>
                 <NavLink
                   to="/planes-estudio"
@@ -177,8 +200,12 @@ export function Layout({ onOpenManual }: LayoutProps) {
             </ul>
           </div>
 
+          {/* Módulo 3: Asignaturas */}
           <div>
-            <div className="sidebar__group-label">Módulo 3 · Asignatura</div>
+            <div className="sidebar__group-label">
+              Módulo 3 · Asignaturas
+            </div>
+
             <ul className="sidebar__list">
               <li>
                 <NavLink
@@ -190,6 +217,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
                   <span>Ficha de Materias</span>
                 </NavLink>
               </li>
+
               <li>
                 <NavLink
                   to="/estructura-semestral"
@@ -202,13 +230,77 @@ export function Layout({ onOpenManual }: LayoutProps) {
               </li>
             </ul>
           </div>
+
+          {/* Módulo 4: Prerrequisitos */}
+          <div>
+            <div className="sidebar__group-label">
+              Módulo 4 · Prerrequisitos
+            </div>
+
+            <ul className="sidebar__list">
+              <li>
+                <NavLink
+                  to="/prerrequisitos"
+                  className={navLinkClass}
+                  onClick={closeSidebar}
+                >
+                  <GitBranch size={17} />
+                  <span>Matriz de Prerrequisitos</span>
+                </NavLink>
+              </li>
+
+              <li>
+                <NavLink
+                  to="/correlativas"
+                  className={navLinkClass}
+                  onClick={closeSidebar}
+                >
+                  <GitMerge size={17} />
+                  <span>Correlativas Directas</span>
+                </NavLink>
+              </li>
+
+              <li>
+                <NavLink
+                  to="/creditos-minimos"
+                  className={navLinkClass}
+                  onClick={closeSidebar}
+                >
+                  <Gauge size={17} />
+                  <span>Créditos Mínimos</span>
+                </NavLink>
+              </li>
+            </ul>
+          </div>
+
+          {/* Módulo 5: Historial Académico */}
+          <div>
+            <div className="sidebar__group-label">
+              Módulo 5 · Historial Académico
+            </div>
+
+            <ul className="sidebar__list">
+              <li>
+                <NavLink
+                  to="/historial-academico"
+                  className={navLinkClass}
+                  onClick={closeSidebar}
+                >
+                  <History size={17} />
+                  <span>Historial Académico</span>
+                </NavLink>
+              </li>
+            </ul>
+          </div>
         </nav>
 
+        {/* Usuario y cierre de sesión */}
         <div className="sidebar__footer">
           <div className="sidebar__user">
             <div className="sidebar__avatar">
               {getInitials(usuario?.nombre_completo)}
             </div>
+
             <div className="sidebar__user-info">
               <div
                 className="sidebar__user-name"
@@ -216,6 +308,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
               >
                 {usuario?.nombre_completo ?? 'Usuario UAA'}
               </div>
+
               <span className="sidebar__user-role">
                 {usuario?.rol?.nombre ?? 'SIN ROL'}
               </span>
@@ -244,14 +337,20 @@ export function Layout({ onOpenManual }: LayoutProps) {
             >
               <Menu size={20} />
             </button>
+
             <img
               src={uaaLogo}
               alt="Escudo UAA"
               className="topbar__mobile-crest"
             />
+
             <div className="topbar__breadcrumb">
-              <span className="topbar__module">{currentManual.modulo}</span>
-              <span className="topbar__title">{currentManual.titulo}</span>
+              <span className="topbar__module">
+                {currentManual.modulo}
+              </span>
+              <span className="topbar__title">
+                {currentManual.titulo}
+              </span>
             </div>
           </div>
 
@@ -264,7 +363,9 @@ export function Layout({ onOpenManual }: LayoutProps) {
             >
               <HelpCircle size={16} />
               <span className="f1-button__kbd">F1</span>
-              <span className="f1-button__label-full">Manual de Usuario</span>
+              <span className="f1-button__label-full">
+                Manual de Usuario
+              </span>
               <span className="f1-button__label-short">Manual</span>
             </button>
 

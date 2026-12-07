@@ -138,6 +138,38 @@ export interface CreatePlanAsignaturaPayload {
 
 export type UpdatePlanAsignaturaPayload = Partial<CreatePlanAsignaturaPayload>;
 
+/** Módulo 4 — Correlativa directa: `plan_asignatura` exige aprobar `requisito`. */
+export interface Correlativa {
+  id: number;
+  plan_asignatura_id: number;
+  plan_asignatura: PlanAsignatura;
+  requisito_plan_asignatura_id: number;
+  requisito: PlanAsignatura;
+}
+
+export interface CreateCorrelativaPayload {
+  plan_asignatura_id: number;
+  requisito_plan_asignatura_id: number;
+}
+
+export type UpdateCorrelativaPayload = Partial<CreateCorrelativaPayload>;
+
+/** Módulo 4 — Créditos aprobados necesarios para habilitar una materia. */
+export interface RequisitoCreditos {
+  id: number;
+  plan_asignatura_id: number;
+  plan_asignatura: PlanAsignatura;
+  creditos_minimos: number;
+}
+
+export interface CreateRequisitoCreditosPayload {
+  plan_asignatura_id: number;
+  creditos_minimos: number;
+}
+
+export type UpdateRequisitoCreditosPayload =
+  Partial<CreateRequisitoCreditosPayload>;
+
 export interface LoginPayload {
   email: string;
   password: string;
@@ -147,3 +179,50 @@ export interface LoginResponse {
   access_token: string;
   usuario: Usuario;
 }
+
+// ==========================================
+// MÓDULO 4: PRERREQUISITOS
+// ==========================================
+
+export interface Prerrequisito {
+  id: number;
+  asignaturaCodigo: string;
+  asignaturaNombre: string;
+  prerrequisitoCodigo: string;
+  prerrequisitoNombre: string;
+}
+
+export interface PrerrequisitoForm {
+  asignaturaCodigo: string;
+  prerrequisitoCodigo: string;
+}
+
+// ==========================================
+// MÓDULO 5: HISTORIAL ACADÉMICO
+// ==========================================
+
+export type EstadoAsignatura =
+  | 'APROBADA'
+  | 'REPROBADA'
+  | 'EN CURSO';
+
+export interface AsignaturaHistorial {
+  codigo: string;
+  nombre: string;
+  periodo: string;
+  creditos: number;
+  calificacion: number | null;
+  estado: EstadoAsignatura;
+}
+
+export interface HistorialEstudiante {
+  id: number;
+  matricula: string;
+  ci: string;
+  nombre: string;
+  carrera: string;
+  plan: string;
+  asignaturas: AsignaturaHistorial[];
+}
+
+
