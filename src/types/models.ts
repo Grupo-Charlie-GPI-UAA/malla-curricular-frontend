@@ -147,3 +147,50 @@ export interface LoginResponse {
   access_token: string;
   usuario: Usuario;
 }
+
+// ==========================================
+// MÓDULO 4: PRERREQUISITOS
+// ==========================================
+
+export interface Prerrequisito {
+  id: number;
+  asignaturaCodigo: string;
+  asignaturaNombre: string;
+  prerrequisitoCodigo: string;
+  prerrequisitoNombre: string;
+}
+
+export interface PrerrequisitoForm {
+  asignaturaCodigo: string;
+  prerrequisitoCodigo: string;
+}
+
+// ==========================================
+// MÓDULO 5: HISTORIAL ACADÉMICO
+// ==========================================
+
+export type EstadoAsignatura =
+  | 'APROBADA'
+  | 'REPROBADA'
+  | 'EN CURSO';
+
+export interface AsignaturaHistorial {
+  codigo: string;
+  nombre: string;
+  periodo: string;
+  creditos: number;
+  calificacion: number | null;
+  estado: EstadoAsignatura;
+}
+
+export interface HistorialEstudiante {
+  id: number;
+  matricula: string;
+  ci: string;
+  nombre: string;
+  carrera: string;
+  plan: string;
+  asignaturas: AsignaturaHistorial[];
+}
+
+

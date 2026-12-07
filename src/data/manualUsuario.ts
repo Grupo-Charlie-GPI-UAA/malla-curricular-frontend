@@ -428,10 +428,10 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
       },
     ],
     consejos: [
-      'Verifique que la asignatura seleccionada como prerrequisito corresponda al plan de estudio adecuado.',
-      'Evite establecer relaciones circulares entre asignaturas.',
-      'Los registros visibles actualmente son datos de prueba. La conexión con los datos oficiales se incorporará mediante el backend.',
-    ],
+  'Verifique que la asignatura seleccionada como prerrequisito corresponda al plan de estudio adecuado.',
+  'Evite establecer relaciones circulares entre asignaturas.',
+  'Revise que los prerrequisitos estén correctamente asociados a cada asignatura.',
+],
   },
 
   '/historial-academico': {

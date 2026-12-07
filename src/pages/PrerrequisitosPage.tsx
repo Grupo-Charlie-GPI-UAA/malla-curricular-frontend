@@ -12,20 +12,13 @@ import { Modal } from '../components/Modal';
 import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getUserPermissions } from '../utils/permissions';
+import type {
+  Prerrequisito,
+  PrerrequisitoForm,
+} from '../types/models';
 
-interface Prerrequisito {
-  id: number;
-  asignaturaCodigo: string;
-  asignaturaNombre: string;
-  prerrequisitoCodigo: string;
-  prerrequisitoNombre: string;
-}
-
-interface PrerrequisitoForm {
-  asignaturaCodigo: string;
-  prerrequisitoCodigo: string;
-}
-
+// Datos de ejemplo para visualizar el módulo.
+// Se reemplazarán por los datos del backend cuando esté integrado.
 const initialData: Prerrequisito[] = [
   {
     id: 1,
@@ -79,7 +72,8 @@ export function PrerrequisitosPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Prerrequisito | null>(null);
   const [form, setForm] = useState<PrerrequisitoForm>(emptyForm);
-  const [deleteTarget, setDeleteTarget] = useState<Prerrequisito | null>(null);
+  const [deleteTarget, setDeleteTarget] =
+    useState<Prerrequisito | null>(null);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -113,7 +107,8 @@ export function PrerrequisitosPage() {
     event.preventDefault();
 
     const asignaturaCodigo = form.asignaturaCodigo.trim().toUpperCase();
-    const prerrequisitoCodigo = form.prerrequisitoCodigo.trim().toUpperCase();
+    const prerrequisitoCodigo =
+      form.prerrequisitoCodigo.trim().toUpperCase();
 
     if (!asignaturaCodigo || !prerrequisitoCodigo) {
       toast.warning('Complete todos los campos obligatorios.');
@@ -121,7 +116,9 @@ export function PrerrequisitosPage() {
     }
 
     if (asignaturaCodigo === prerrequisitoCodigo) {
-      toast.warning('Una asignatura no puede ser su propio prerrequisito.');
+      toast.warning(
+        'Una asignatura no puede ser su propio prerrequisito.',
+      );
       return;
     }
 
@@ -138,9 +135,12 @@ export function PrerrequisitosPage() {
     }
 
     const newItem: Prerrequisito = {
-      id: editing?.id ?? Math.max(0, ...items.map((item) => item.id)) + 1,
+      id:
+        editing?.id ??
+        Math.max(0, ...items.map((item) => item.id)) + 1,
       asignaturaCodigo,
-      asignaturaNombre: editing?.asignaturaNombre ?? 'Asignatura de prueba',
+      asignaturaNombre:
+        editing?.asignaturaNombre ?? 'Asignatura de prueba',
       prerrequisitoCodigo,
       prerrequisitoNombre:
         editing?.prerrequisitoNombre ?? 'Prerrequisito de prueba',
@@ -148,11 +148,15 @@ export function PrerrequisitosPage() {
 
     if (editing) {
       setItems((previous) =>
-        previous.map((item) => (item.id === editing.id ? newItem : item)),
+        previous.map((item) =>
+          item.id === editing.id ? newItem : item,
+        ),
       );
+
       toast.success('Prerrequisito actualizado correctamente.');
     } else {
       setItems((previous) => [...previous, newItem]);
+
       toast.success('Prerrequisito agregado correctamente.');
     }
 
@@ -167,6 +171,7 @@ export function PrerrequisitosPage() {
     setItems((previous) =>
       previous.filter((item) => item.id !== deleteTarget.id),
     );
+
     toast.success('Prerrequisito eliminado correctamente.');
     setDeleteTarget(null);
   };
@@ -175,9 +180,13 @@ export function PrerrequisitosPage() {
     <div>
       <div className="page-header">
         <div>
-          <h1 className="page-header__title">Matriz de Prerrequisitos</h1>
+          <h1 className="page-header__title">
+            Matriz de Prerrequisitos
+          </h1>
+
           <p className="page-header__subtitle">
-            Administración de las relaciones de prerrequisitos entre asignaturas.
+            Administración de las relaciones de prerrequisitos entre
+            asignaturas.
           </p>
         </div>
 
@@ -199,7 +208,11 @@ export function PrerrequisitosPage() {
         <div className="toolbar">
           <div className="toolbar__filters">
             <div className="search-input-wrap">
-              <Search size={16} className="search-input-wrap__icon" />
+              <Search
+                size={16}
+                className="search-input-wrap__icon"
+              />
+
               <input
                 type="text"
                 className="form-control"
@@ -220,9 +233,11 @@ export function PrerrequisitosPage() {
             <div className="state-box__icon">
               <BookMarked size={24} />
             </div>
+
             <div className="state-box__title">
               No se encontraron prerrequisitos
             </div>
+
             <p className="state-box__desc">
               No hay relaciones que coincidan con la búsqueda.
             </p>
@@ -235,6 +250,7 @@ export function PrerrequisitosPage() {
                   <th>Código</th>
                   <th>Asignatura</th>
                   <th>Prerrequisito</th>
+
                   {canWriteAcademic && (
                     <th style={{ width: 120, textAlign: 'right' }}>
                       Acciones
@@ -251,13 +267,16 @@ export function PrerrequisitosPage() {
                         {item.asignaturaCodigo}
                       </span>
                     </td>
+
                     <td>
                       <strong>{item.asignaturaNombre}</strong>
                     </td>
+
                     <td>
                       <span className="code-chip">
                         {item.prerrequisitoCodigo}
                       </span>
+
                       <div>{item.prerrequisitoNombre}</div>
                     </td>
 
@@ -298,7 +317,11 @@ export function PrerrequisitosPage() {
         <>
           <Modal
             isOpen={modalOpen}
-            title={editing ? 'Editar Prerrequisito' : 'Nuevo Prerrequisito'}
+            title={
+              editing
+                ? 'Editar Prerrequisito'
+                : 'Nuevo Prerrequisito'
+            }
             subtitle="Indique la asignatura y la materia que debe aprobarse previamente."
             onClose={() => setModalOpen(false)}
             footer={
@@ -310,6 +333,7 @@ export function PrerrequisitosPage() {
                 >
                   Cancelar
                 </button>
+
                 <button
                   type="submit"
                   form="prerrequisito-form"
@@ -326,9 +350,13 @@ export function PrerrequisitosPage() {
               onSubmit={handleSubmit}
             >
               <div className="form-group form-group--full">
-                <label className="form-label" htmlFor="asignatura-codigo">
+                <label
+                  className="form-label"
+                  htmlFor="asignatura-codigo"
+                >
                   Código de la asignatura
                 </label>
+
                 <input
                   id="asignatura-codigo"
                   type="text"
@@ -352,6 +380,7 @@ export function PrerrequisitosPage() {
                 >
                   Código del prerrequisito
                 </label>
+
                 <input
                   id="prerrequisito-codigo"
                   type="text"
@@ -366,8 +395,10 @@ export function PrerrequisitosPage() {
                   }
                   required
                 />
+
                 <span className="form-hint">
-                  La asignatura indicada debe aprobarse antes de cursar la materia principal.
+                  La asignatura indicada debe aprobarse antes de cursar
+                  la materia principal.
                 </span>
               </div>
             </form>
