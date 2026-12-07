@@ -1,21 +1,29 @@
+
 import { useCallback, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+
 import { Layout } from './components/Layout';
 import { ManualModal } from './components/ManualModal';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { RoleRoute } from './components/RoleRoute';
+
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+
 import { useManualShortcut } from './hooks/useManualShortcut';
+
 import { AsignaturasPage } from './pages/AsignaturasPage';
 import { CarrerasPage } from './pages/CarrerasPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EstructuraSemestralPage } from './pages/EstructuraSemestralPage';
 import { FacultadesPage } from './pages/FacultadesPage';
+import { HistorialAcademicoPage } from './pages/HistorialAcademicoPage';
 import { LoginPage } from './pages/LoginPage';
 import { PlanesEstudioPage } from './pages/PlanesEstudioPage';
+import { PrerrequisitosPage } from './pages/PrerrequisitosPage';
 import { RolesPage } from './pages/RolesPage';
 import { UsuariosPage } from './pages/UsuariosPage';
+
 import { ROLES } from './utils/permissions';
 
 function AppRoutes() {
@@ -23,6 +31,7 @@ function AppRoutes() {
 
   const openManual = useCallback(() => setManualOpen(true), []);
   const closeManual = useCallback(() => setManualOpen(false), []);
+
   const toggleManual = useCallback(
     () => setManualOpen((prev) => !prev),
     [],
@@ -46,6 +55,7 @@ function AppRoutes() {
           <Route element={<Layout onOpenManual={openManual} />}>
             <Route path="/" element={<DashboardPage />} />
 
+            {/* Administración */}
             <Route element={<RoleRoute allowedRoles={[ROLES.ADMIN]} />}>
               <Route path="/roles" element={<RolesPage />} />
             </Route>
@@ -58,13 +68,27 @@ function AppRoutes() {
               <Route path="/usuarios" element={<UsuariosPage />} />
             </Route>
 
+            {/* Gestión académica */}
             <Route path="/facultades" element={<FacultadesPage />} />
             <Route path="/carreras" element={<CarrerasPage />} />
             <Route path="/planes-estudio" element={<PlanesEstudioPage />} />
             <Route path="/asignaturas" element={<AsignaturasPage />} />
+
             <Route
               path="/estructura-semestral"
               element={<EstructuraSemestralPage />}
+            />
+
+            {/* Módulo 4: Matriz de Prerrequisitos */}
+            <Route
+              path="/prerrequisitos"
+              element={<PrerrequisitosPage />}
+            />
+
+            {/* Módulo 5: Historial Académico */}
+            <Route
+              path="/historial-academico"
+              element={<HistorialAcademicoPage />}
             />
           </Route>
         </Route>

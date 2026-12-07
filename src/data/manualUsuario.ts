@@ -1,3 +1,4 @@
+
 export interface ManualStepSection {
   titulo: string;
   pasos: string[];
@@ -382,6 +383,105 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
       'El campo "Orden" determina la posición de arriba hacia abajo dentro de cada columna de semestre.',
     ],
   },
+
+  '/prerrequisitos': {
+    ruta: '/prerrequisitos',
+    modulo: 'Módulo 4 — Prerrequisitos',
+    titulo: 'Matriz de Prerrequisitos',
+    resumen:
+      'Permite consultar y administrar las relaciones de prerrequisitos entre las asignaturas de los planes de estudio. Esta matriz permite identificar qué materias deben aprobarse previamente para poder cursar otras asignaturas.',
+    secciones: [
+      {
+        titulo: 'Consultar y buscar prerrequisitos',
+        pasos: [
+          'Al ingresar a la pantalla se muestra la matriz con las relaciones entre las asignaturas y sus respectivos prerrequisitos.',
+          'Utilice el buscador para localizar una asignatura por su código o nombre.',
+          'Revise las columnas de asignatura y prerrequisito para identificar qué materia debe aprobarse antes de cursar otra.',
+        ],
+      },
+      {
+        titulo: 'Registrar un prerrequisito',
+        pasos: [
+          'Presione el botón para agregar un nuevo prerrequisito.',
+          'Seleccione o indique la asignatura a la que desea establecerle un prerrequisito.',
+          'Seleccione la asignatura que deberá aprobarse previamente.',
+          'Verifique que la relación sea correcta y confirme el registro.',
+        ],
+      },
+      {
+        titulo: 'Editar una relación',
+        pasos: [
+          'Localice la relación que desea modificar en la tabla.',
+          'Presione el botón Editar de la fila correspondiente.',
+          'Modifique la asignatura o su prerrequisito según corresponda.',
+          'Guarde los cambios para actualizar la relación.',
+        ],
+      },
+      {
+        titulo: 'Eliminar una relación',
+        pasos: [
+          'Localice la relación que desea quitar.',
+          'Presione el botón Eliminar de la fila correspondiente.',
+          'Revise el mensaje de confirmación y confirme la eliminación.',
+          'La eliminación de una relación no significa que se elimine la asignatura del catálogo.',
+        ],
+      },
+    ],
+    consejos: [
+      'Verifique que la asignatura seleccionada como prerrequisito corresponda al plan de estudio adecuado.',
+      'Evite establecer relaciones circulares entre asignaturas.',
+      'Los registros visibles actualmente son datos de prueba. La conexión con los datos oficiales se incorporará mediante el backend.',
+    ],
+  },
+
+  '/historial-academico': {
+    ruta: '/historial-academico',
+    modulo: 'Módulo 5 — Historial Académico',
+    titulo: 'Historial Académico',
+    resumen:
+      'Permite consultar el historial académico de los estudiantes, visualizar las asignaturas cursadas y revisar sus períodos académicos, créditos, calificaciones y estados.',
+    secciones: [
+      {
+        titulo: 'Consultar estudiantes',
+        pasos: [
+          'Al ingresar a la pantalla se muestra un resumen general de los historiales académicos disponibles.',
+          'Utilice el buscador para localizar un estudiante por nombre, matrícula o cédula de identidad.',
+          'La tabla presenta información del estudiante, carrera, cantidad de asignaturas según su estado y créditos aprobados.',
+        ],
+      },
+      {
+        titulo: 'Filtrar los historiales',
+        pasos: [
+          'Utilice el selector de carrera para visualizar estudiantes de una carrera determinada.',
+          'Utilice el filtro de estado para localizar estudiantes que tengan asignaturas aprobadas, reprobadas o en curso.',
+          'Puede combinar los filtros con el buscador para encontrar más rápidamente un estudiante.',
+        ],
+      },
+      {
+        titulo: 'Consultar el detalle del historial',
+        pasos: [
+          'Localice al estudiante en la tabla principal.',
+          'Presione el botón de visualización (ícono de ojo) para abrir el detalle de su historial académico.',
+          'En la ventana de detalle podrá consultar sus datos personales y académicos.',
+          'Revise la tabla de asignaturas para identificar el período, los créditos, la calificación y el estado de cada materia.',
+          'Presione el botón de cierre para volver al listado de estudiantes.',
+        ],
+      },
+      {
+        titulo: 'Interpretar los estados académicos',
+        pasos: [
+          'APROBADA: la asignatura figura como aprobada en el historial.',
+          'REPROBADA: la asignatura figura como no aprobada.',
+          'EN CURSO: la asignatura se encuentra actualmente en desarrollo y todavía no tiene una calificación final.',
+        ],
+      },
+    ],
+    consejos: [
+      'Verifique la matrícula y la cédula de identidad para asegurarse de consultar al estudiante correcto.',
+      'Los créditos aprobados corresponden a las asignaturas que figuran con estado APROBADA.',
+      'Los registros visibles actualmente son datos de prueba. La conexión con los historiales oficiales se incorporará mediante el backend.',
+    ],
+  },
 };
 
 export const MANUAL_ROUTES_ORDER = [
@@ -394,6 +494,8 @@ export const MANUAL_ROUTES_ORDER = [
   '/planes-estudio',
   '/asignaturas',
   '/estructura-semestral',
+  '/prerrequisitos',
+  '/historial-academico',
 ] as const;
 
 export function getManualForPath(pathname: string): ManualPantalla {
@@ -401,5 +503,7 @@ export function getManualForPath(pathname: string): ManualPantalla {
     pathname.length > 1 && pathname.endsWith('/')
       ? pathname.slice(0, -1)
       : pathname;
+
   return MANUAL_USUARIO[normalized] ?? MANUAL_USUARIO['/'];
 }
+
