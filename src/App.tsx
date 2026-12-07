@@ -14,6 +14,8 @@ import { useManualShortcut } from './hooks/useManualShortcut';
 
 import { AsignaturasPage } from './pages/AsignaturasPage';
 import { CarrerasPage } from './pages/CarrerasPage';
+import { CorrelativasPage } from './pages/CorrelativasPage';
+import { CreditosMinimosPage } from './pages/CreditosMinimosPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EstructuraSemestralPage } from './pages/EstructuraSemestralPage';
 import { FacultadesPage } from './pages/FacultadesPage';
@@ -55,7 +57,7 @@ function AppRoutes() {
           <Route element={<Layout onOpenManual={openManual} />}>
             <Route path="/" element={<DashboardPage />} />
 
-            {/* Administración */}
+            {/* Administracion */}
             <Route element={<RoleRoute allowedRoles={[ROLES.ADMIN]} />}>
               <Route path="/roles" element={<RolesPage />} />
             </Route>
@@ -68,7 +70,7 @@ function AppRoutes() {
               <Route path="/usuarios" element={<UsuariosPage />} />
             </Route>
 
-            {/* Gestión académica */}
+            {/* Gestion academica */}
             <Route path="/facultades" element={<FacultadesPage />} />
             <Route path="/carreras" element={<CarrerasPage />} />
             <Route path="/planes-estudio" element={<PlanesEstudioPage />} />
@@ -79,13 +81,20 @@ function AppRoutes() {
               element={<EstructuraSemestralPage />}
             />
 
-            {/* Módulo 4: Matriz de Prerrequisitos */}
+            {/* Modulo 4: Prerrequisitos */}
             <Route
               path="/prerrequisitos"
               element={<PrerrequisitosPage />}
             />
 
-            {/* Módulo 5: Historial Académico */}
+            {/* Modulo 4: Correlativas y creditos minimos */}
+            <Route path="/correlativas" element={<CorrelativasPage />} />
+            <Route
+              path="/creditos-minimos"
+              element={<CreditosMinimosPage />}
+            />
+
+            {/* Modulo 5: Historial academico */}
             <Route
               path="/historial-academico"
               element={<HistorialAcademicoPage />}

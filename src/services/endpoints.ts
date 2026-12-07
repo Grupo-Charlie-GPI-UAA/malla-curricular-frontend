@@ -2,8 +2,11 @@ import { api } from './api';
 import type {
   Asignatura,
   Carrera,
+  Correlativa,
   CreateAsignaturaPayload,
   CreateCarreraPayload,
+  CreateCorrelativaPayload,
+  CreateRequisitoCreditosPayload,
   CreateFacultadPayload,
   CreatePlanAsignaturaPayload,
   CreatePlanEstudioPayload,
@@ -14,9 +17,12 @@ import type {
   LoginResponse,
   PlanAsignatura,
   PlanEstudio,
+  RequisitoCreditos,
   Rol,
   UpdateAsignaturaPayload,
   UpdateCarreraPayload,
+  UpdateCorrelativaPayload,
+  UpdateRequisitoCreditosPayload,
   UpdateFacultadPayload,
   UpdatePlanAsignaturaPayload,
   UpdatePlanEstudioPayload,
@@ -183,5 +189,63 @@ export const planAsignaturasService = {
   },
   async remove(id: number): Promise<void> {
     await api.delete(`/plan-asignaturas/${id}`);
+  },
+};
+
+export const correlativasService = {
+  async getAll(planEstudioId?: number): Promise<Correlativa[]> {
+    const { data } = await api.get<Correlativa[]>('/correlativas', {
+      params: planEstudioId ? { planEstudioId } : undefined,
+    });
+    return data;
+  },
+  async create(payload: CreateCorrelativaPayload): Promise<Correlativa> {
+    const { data } = await api.post<Correlativa>('/correlativas', payload);
+    return data;
+  },
+  async update(
+    id: number,
+    payload: UpdateCorrelativaPayload,
+  ): Promise<Correlativa> {
+    const { data } = await api.patch<Correlativa>(
+      `/correlativas/${id}`,
+      payload,
+    );
+    return data;
+  },
+  async remove(id: number): Promise<void> {
+    await api.delete(`/correlativas/${id}`);
+  },
+};
+
+export const requisitosCreditosService = {
+  async getAll(planEstudioId?: number): Promise<RequisitoCreditos[]> {
+    const { data } = await api.get<RequisitoCreditos[]>(
+      '/requisitos-creditos',
+      { params: planEstudioId ? { planEstudioId } : undefined },
+    );
+    return data;
+  },
+  async create(
+    payload: CreateRequisitoCreditosPayload,
+  ): Promise<RequisitoCreditos> {
+    const { data } = await api.post<RequisitoCreditos>(
+      '/requisitos-creditos',
+      payload,
+    );
+    return data;
+  },
+  async update(
+    id: number,
+    payload: UpdateRequisitoCreditosPayload,
+  ): Promise<RequisitoCreditos> {
+    const { data } = await api.patch<RequisitoCreditos>(
+      `/requisitos-creditos/${id}`,
+      payload,
+    );
+    return data;
+  },
+  async remove(id: number): Promise<void> {
+    await api.delete(`/requisitos-creditos/${id}`);
   },
 };

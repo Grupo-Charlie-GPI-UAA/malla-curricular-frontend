@@ -6,7 +6,9 @@ import {
   BookOpen,
   Building2,
   FileSpreadsheet,
+  Gauge,
   GitBranch,
+  GitMerge,
   GraduationCap,
   HelpCircle,
   History,
@@ -244,6 +246,28 @@ export function Layout({ onOpenManual }: LayoutProps) {
                 >
                   <GitBranch size={17} />
                   <span>Matriz de Prerrequisitos</span>
+                </NavLink>
+              </li>
+
+              <li>
+                <NavLink
+                  to="/correlativas"
+                  className={navLinkClass}
+                  onClick={closeSidebar}
+                >
+                  <GitMerge size={17} />
+                  <span>Correlativas Directas</span>
+                </NavLink>
+              </li>
+
+              <li>
+                <NavLink
+                  to="/creditos-minimos"
+                  className={navLinkClass}
+                  onClick={closeSidebar}
+                >
+                  <Gauge size={17} />
+                  <span>Créditos Mínimos</span>
                 </NavLink>
               </li>
             </ul>
