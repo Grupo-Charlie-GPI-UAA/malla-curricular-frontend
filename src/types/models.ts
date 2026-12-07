@@ -138,6 +138,38 @@ export interface CreatePlanAsignaturaPayload {
 
 export type UpdatePlanAsignaturaPayload = Partial<CreatePlanAsignaturaPayload>;
 
+/** Módulo 4 — Correlativa directa: `plan_asignatura` exige aprobar `requisito`. */
+export interface Correlativa {
+  id: number;
+  plan_asignatura_id: number;
+  plan_asignatura: PlanAsignatura;
+  requisito_plan_asignatura_id: number;
+  requisito: PlanAsignatura;
+}
+
+export interface CreateCorrelativaPayload {
+  plan_asignatura_id: number;
+  requisito_plan_asignatura_id: number;
+}
+
+export type UpdateCorrelativaPayload = Partial<CreateCorrelativaPayload>;
+
+/** Módulo 4 — Créditos aprobados necesarios para habilitar una materia. */
+export interface RequisitoCreditos {
+  id: number;
+  plan_asignatura_id: number;
+  plan_asignatura: PlanAsignatura;
+  creditos_minimos: number;
+}
+
+export interface CreateRequisitoCreditosPayload {
+  plan_asignatura_id: number;
+  creditos_minimos: number;
+}
+
+export type UpdateRequisitoCreditosPayload =
+  Partial<CreateRequisitoCreditosPayload>;
+
 export interface LoginPayload {
   email: string;
   password: string;

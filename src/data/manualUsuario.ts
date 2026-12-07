@@ -382,6 +382,93 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
       'El campo "Orden" determina la posición de arriba hacia abajo dentro de cada columna de semestre.',
     ],
   },
+
+  '/correlativas': {
+    ruta: '/correlativas',
+    modulo: 'Módulo 4 — Matriz de Prerrequisitos',
+    titulo: 'Correlativas Directas',
+    resumen:
+      'Permite definir qué materias deben estar aprobadas para poder cursar otra dentro de un Plan de Estudio. Cada correlativa vincula una materia con su requisito, y ambas deben pertenecer al mismo plan, porque una misma asignatura puede tener correlativas distintas según la carrera.',
+    secciones: [
+      {
+        titulo: 'Consultar las correlativas de un plan',
+        pasos: [
+          'Seleccione la "Carrera" y luego el "Plan de Estudio" en el panel superior. Se elige automáticamente el plan vigente.',
+          'La tabla muestra cada correlativa ordenada por semestre: la materia, la materia que exige tener aprobada y el semestre de cada una.',
+          'Use el buscador para filtrar por código o nombre de la materia o del requisito.',
+          'Con el filtro "Solo con advertencia" puede revisar las correlativas cuyo requisito está en el mismo semestre o en uno posterior.',
+        ],
+      },
+      {
+        titulo: 'Registrar una nueva correlativa',
+        pasos: [
+          'Haga clic en "+ Nueva Correlativa" (solo disponible para Administrador y Coordinador).',
+          'En "Materia que exige la correlativa" elija la materia que se quiere habilitar. Debajo se muestran los requisitos que ya tiene.',
+          'En "Materia que debe estar aprobada" elija el requisito. Solo aparecen materias del mismo plan.',
+          'Si el requisito está en un semestre igual o posterior, verá una advertencia: puede guardar igual si así lo indica la resolución del plan.',
+          'Haga clic en "Registrar".',
+        ],
+      },
+      {
+        titulo: 'Editar una correlativa',
+        pasos: [
+          'Presione el botón "Editar" (ícono de lápiz) en la fila de la correlativa.',
+          'Cambie la materia o el requisito y haga clic en "Guardar Cambios".',
+        ],
+      },
+      {
+        titulo: 'Eliminar una correlativa',
+        pasos: [
+          'Presione el botón "Eliminar" (ícono de papelera) en la fila de la correlativa.',
+          'Confirme la acción. Solo se borra el vínculo: las dos materias siguen en el plan.',
+        ],
+      },
+    ],
+    consejos: [
+      'El sistema no permite que una materia sea correlativa de sí misma, ni registrar dos veces la misma correlativa.',
+      'Tampoco permite ciclos: si "B" ya exige (directa o indirectamente) a "A", no se puede registrar que "A" exija a "B".',
+      'Los espacios optativos sin asignatura fija no admiten correlativas.',
+      'Si una materia se quita del plan en la Estructura Semestral, sus correlativas se eliminan automáticamente.',
+    ],
+  },
+
+  '/creditos-minimos': {
+    ruta: '/creditos-minimos',
+    modulo: 'Módulo 4 — Matriz de Prerrequisitos',
+    titulo: 'Créditos Mínimos',
+    resumen:
+      'Permite definir cuántos créditos aprobados necesita el estudiante para habilitar una materia del plan (por ejemplo, el Trabajo de Grado). Cada materia admite una sola condición de créditos.',
+    secciones: [
+      {
+        titulo: 'Consultar las condiciones de un plan',
+        pasos: [
+          'Seleccione la "Carrera" y luego el "Plan de Estudio" en el panel superior.',
+          'La tabla muestra cada materia con sus créditos mínimos y qué porcentaje representan del total de créditos del plan.',
+          'Use el buscador para filtrar por código o nombre de la materia.',
+        ],
+      },
+      {
+        titulo: 'Registrar una condición de créditos',
+        pasos: [
+          'Haga clic en "+ Nueva Condición" (solo disponible para Administrador y Coordinador).',
+          'Elija la materia que se habilita. Las que ya tienen una condición no aparecen en la lista.',
+          'Ingrese los créditos mínimos aprobados: un número entero entre 1 y el total de créditos del plan.',
+          'Haga clic en "Registrar".',
+        ],
+      },
+      {
+        titulo: 'Editar o eliminar una condición',
+        pasos: [
+          'Para modificarla, presione "Editar" (ícono de lápiz), cambie los créditos y haga clic en "Guardar Cambios".',
+          'Para quitarla, presione "Eliminar" (ícono de papelera) y confirme. La materia sigue en el plan.',
+        ],
+      },
+    ],
+    consejos: [
+      'El total de créditos del plan se muestra en la barra de resumen y limita el valor máximo permitido.',
+      'Si una materia se quita del plan en la Estructura Semestral, su condición de créditos se elimina automáticamente.',
+    ],
+  },
 };
 
 export const MANUAL_ROUTES_ORDER = [
@@ -394,6 +481,8 @@ export const MANUAL_ROUTES_ORDER = [
   '/planes-estudio',
   '/asignaturas',
   '/estructura-semestral',
+  '/correlativas',
+  '/creditos-minimos',
 ] as const;
 
 export function getManualForPath(pathname: string): ManualPantalla {

@@ -5,6 +5,8 @@ import {
   BookOpen,
   Building2,
   FileSpreadsheet,
+  Gauge,
+  GitMerge,
   GraduationCap,
   HelpCircle,
   LayoutDashboard,
@@ -198,6 +200,34 @@ export function Layout({ onOpenManual }: LayoutProps) {
                 >
                   <LayoutGrid size={17} />
                   <span>Estructura Semestral</span>
+                </NavLink>
+              </li>
+            </ul>
+          </div>
+
+          <div>
+            <div className="sidebar__group-label">
+              Módulo 4 · Matriz de Prerrequisitos
+            </div>
+            <ul className="sidebar__list">
+              <li>
+                <NavLink
+                  to="/correlativas"
+                  className={navLinkClass}
+                  onClick={closeSidebar}
+                >
+                  <GitMerge size={17} />
+                  <span>Correlativas Directas</span>
+                </NavLink>
+              </li>
+              <li>
+                <NavLink
+                  to="/creditos-minimos"
+                  className={navLinkClass}
+                  onClick={closeSidebar}
+                >
+                  <Gauge size={17} />
+                  <span>Créditos Mínimos</span>
                 </NavLink>
               </li>
             </ul>

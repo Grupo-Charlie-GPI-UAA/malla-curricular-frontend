@@ -399,6 +399,34 @@ textarea.form-control {
   color: var(--info);
 }
 
+.alert--warning {
+  background-color: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning);
+}
+
+.alert > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* Módulo 4: celda de tabla con código + nombre de materia */
+.materia-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.materia-cell .code-chip {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.materia-cell__name {
+  font-weight: 600;
+}
+
 /* =========================================================
    Tables
    ========================================================= */

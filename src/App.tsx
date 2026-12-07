@@ -9,6 +9,8 @@ import { ToastProvider } from './context/ToastContext';
 import { useManualShortcut } from './hooks/useManualShortcut';
 import { AsignaturasPage } from './pages/AsignaturasPage';
 import { CarrerasPage } from './pages/CarrerasPage';
+import { CorrelativasPage } from './pages/CorrelativasPage';
+import { CreditosMinimosPage } from './pages/CreditosMinimosPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EstructuraSemestralPage } from './pages/EstructuraSemestralPage';
 import { FacultadesPage } from './pages/FacultadesPage';
@@ -66,6 +68,8 @@ function AppRoutes() {
               path="/estructura-semestral"
               element={<EstructuraSemestralPage />}
             />
+            <Route path="/correlativas" element={<CorrelativasPage />} />
+            <Route path="/creditos-minimos" element={<CreditosMinimosPage />} />
           </Route>
         </Route>
 
