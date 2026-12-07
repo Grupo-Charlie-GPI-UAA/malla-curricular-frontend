@@ -210,12 +210,12 @@ export function CarrerasPage() {
       toast.success(
         `Carrera "${deleteTarget.nombre}" eliminada correctamente.`,
       );
-      setDeleteTarget(null);
       await loadCarreras(facultadFilter);
     } catch (err) {
       toast.error(getErrorMessage(err, 'No se pudo eliminar la carrera.'));
     } finally {
       setDeleting(false);
+      setDeleteTarget(null);
     }
   };
 

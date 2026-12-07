@@ -1,3 +1,4 @@
+
 export interface ManualStepSection {
   titulo: string;
   pasos: string[];
@@ -77,7 +78,7 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     modulo: 'Módulo 1 — Control de Acceso',
     titulo: 'Gestor de Roles',
     resumen:
-      'Permite administrar los perfiles o roles de acceso del sistema (por ejemplo: ADMIN, DIRECTOR, ESTUDIANTE). Cada usuario registrado debe pertenecer obligatoriamente a un rol.',
+      'Permite administrar los perfiles o roles de acceso del sistema (por ejemplo: ADMIN, COORDINADOR, ESTUDIANTE). Cada usuario registrado debe pertenecer obligatoriamente a un rol.',
     secciones: [
       {
         titulo: 'Consultar y buscar roles',
@@ -114,7 +115,7 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
       },
     ],
     consejos: [
-      'Mantenga nombres de rol breves y claros en mayúsculas (ej. ADMIN, DIRECTOR, SECRETARIA) para facilitar su identificación en el sistema.',
+      'Mantenga nombres de rol breves y claros en mayúsculas (ej. ADMIN, COORDINADOR, SECRETARIA) para facilitar su identificación en el sistema.',
     ],
   },
 
@@ -312,7 +313,7 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
         titulo: 'Crear una nueva asignatura',
         pasos: [
           'Presione el botón "+ Nueva Asignatura" (disponible para roles ADMIN y COORDINADOR).',
-          'Complete Código único, Nombre de la materia, Créditos Presenciales, Créditos de Práctica y Total Créditos (se calcula automáticamente y puede ajustarse manualmente si es necesario).',
+          'Complete Código único, Nombre de la materia, Créditos Presenciales y Créditos de Práctica; el Total Créditos se calcula automáticamente como la suma de ambos.',
           'Confirme el estado Activo y haga clic en "Guardar Asignatura".',
         ],
       },
@@ -383,50 +384,83 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     ],
   },
 
+  '/prerrequisitos': {
+    ruta: '/prerrequisitos',
+    modulo: 'Módulo 4 — Prerrequisitos',
+    titulo: 'Matriz de Prerrequisitos',
+    resumen:
+      'Permite consultar y administrar las relaciones de prerrequisitos entre las asignaturas de los planes de estudio.',
+    secciones: [
+      {
+        titulo: 'Consultar y buscar prerrequisitos',
+        pasos: [
+          'Al ingresar a la pantalla se muestra la matriz con las relaciones entre las asignaturas y sus respectivos prerrequisitos.',
+          'Utilice el buscador para localizar una asignatura por su código o nombre.',
+          'Revise las columnas de asignatura y prerrequisito para identificar qué materia debe aprobarse antes de cursar otra.',
+        ],
+      },
+      {
+        titulo: 'Registrar un prerrequisito',
+        pasos: [
+          'Presione el botón para agregar un nuevo prerrequisito.',
+          'Seleccione la asignatura a la que desea establecerle un prerrequisito.',
+          'Seleccione la asignatura que deberá aprobarse previamente.',
+          'Verifique que la relación sea correcta y confirme el registro.',
+        ],
+      },
+      {
+        titulo: 'Editar o eliminar una relación',
+        pasos: [
+          'Localice la relación que desea modificar o quitar.',
+          'Utilice los botones Editar o Eliminar de la fila correspondiente.',
+          'Confirme los cambios o la eliminación según corresponda.',
+        ],
+      },
+    ],
+    consejos: [
+      'Verifique que la asignatura seleccionada como prerrequisito corresponda al plan de estudio adecuado.',
+      'Evite establecer relaciones circulares entre asignaturas.',
+      'Revise que los prerrequisitos estén correctamente asociados a cada asignatura.',
+    ],
+  },
+
   '/correlativas': {
     ruta: '/correlativas',
     modulo: 'Módulo 4 — Matriz de Prerrequisitos',
     titulo: 'Correlativas Directas',
     resumen:
-      'Permite definir qué materias deben estar aprobadas para poder cursar otra dentro de un Plan de Estudio. Cada correlativa vincula una materia con su requisito, y ambas deben pertenecer al mismo plan, porque una misma asignatura puede tener correlativas distintas según la carrera.',
+      'Permite definir qué materias deben estar aprobadas para poder cursar otra dentro de un Plan de Estudio. Cada correlativa vincula una materia con su requisito, y ambas deben pertenecer al mismo plan.',
     secciones: [
       {
         titulo: 'Consultar las correlativas de un plan',
         pasos: [
-          'Seleccione la "Carrera" y luego el "Plan de Estudio" en el panel superior. Se elige automáticamente el plan vigente.',
-          'La tabla muestra cada correlativa ordenada por semestre: la materia, la materia que exige tener aprobada y el semestre de cada una.',
+          'Seleccione la Carrera y luego el Plan de Estudio en el panel superior.',
+          'La tabla muestra cada correlativa: la materia, la materia que exige tener aprobada y el semestre de cada una.',
           'Use el buscador para filtrar por código o nombre de la materia o del requisito.',
-          'Con el filtro "Solo con advertencia" puede revisar las correlativas cuyo requisito está en el mismo semestre o en uno posterior.',
+          'Con el filtro Solo con advertencia puede revisar las correlativas cuyo requisito está en el mismo semestre o en uno posterior.',
         ],
       },
       {
         titulo: 'Registrar una nueva correlativa',
         pasos: [
-          'Haga clic en "+ Nueva Correlativa" (solo disponible para Administrador y Coordinador).',
-          'En "Materia que exige la correlativa" elija la materia que se quiere habilitar. Debajo se muestran los requisitos que ya tiene.',
-          'En "Materia que debe estar aprobada" elija el requisito. Solo aparecen materias del mismo plan.',
-          'Si el requisito está en un semestre igual o posterior, verá una advertencia: puede guardar igual si así lo indica la resolución del plan.',
-          'Haga clic en "Registrar".',
+          'Haga clic en Nueva Correlativa.',
+          'Seleccione la materia que se quiere habilitar.',
+          'Seleccione la materia que debe estar aprobada previamente.',
+          'Revise las advertencias y haga clic en Registrar.',
         ],
       },
       {
-        titulo: 'Editar una correlativa',
+        titulo: 'Editar o eliminar una correlativa',
         pasos: [
-          'Presione el botón "Editar" (ícono de lápiz) en la fila de la correlativa.',
-          'Cambie la materia o el requisito y haga clic en "Guardar Cambios".',
-        ],
-      },
-      {
-        titulo: 'Eliminar una correlativa',
-        pasos: [
-          'Presione el botón "Eliminar" (ícono de papelera) en la fila de la correlativa.',
-          'Confirme la acción. Solo se borra el vínculo: las dos materias siguen en el plan.',
+          'Presione Editar para modificar la materia o el requisito.',
+          'Presione Eliminar para quitar el vínculo y confirme la acción.',
+          'Las dos materias siguen perteneciendo al plan.',
         ],
       },
     ],
     consejos: [
-      'El sistema no permite que una materia sea correlativa de sí misma, ni registrar dos veces la misma correlativa.',
-      'Tampoco permite ciclos: si "B" ya exige (directa o indirectamente) a "A", no se puede registrar que "A" exija a "B".',
+      'El sistema no permite que una materia sea correlativa de sí misma ni registrar dos veces la misma correlativa.',
+      'Tampoco permite ciclos entre asignaturas.',
       'Los espacios optativos sin asignatura fija no admiten correlativas.',
       'Si una materia se quita del plan en la Estructura Semestral, sus correlativas se eliminan automáticamente.',
     ],
@@ -437,12 +471,12 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     modulo: 'Módulo 4 — Matriz de Prerrequisitos',
     titulo: 'Créditos Mínimos',
     resumen:
-      'Permite definir cuántos créditos aprobados necesita el estudiante para habilitar una materia del plan (por ejemplo, el Trabajo de Grado). Cada materia admite una sola condición de créditos.',
+      'Permite definir cuántos créditos aprobados necesita el estudiante para habilitar una materia del plan. Cada materia admite una sola condición de créditos.',
     secciones: [
       {
         titulo: 'Consultar las condiciones de un plan',
         pasos: [
-          'Seleccione la "Carrera" y luego el "Plan de Estudio" en el panel superior.',
+          'Seleccione la Carrera y luego el Plan de Estudio en el panel superior.',
           'La tabla muestra cada materia con sus créditos mínimos y qué porcentaje representan del total de créditos del plan.',
           'Use el buscador para filtrar por código o nombre de la materia.',
         ],
@@ -450,23 +484,72 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
       {
         titulo: 'Registrar una condición de créditos',
         pasos: [
-          'Haga clic en "+ Nueva Condición" (solo disponible para Administrador y Coordinador).',
-          'Elija la materia que se habilita. Las que ya tienen una condición no aparecen en la lista.',
-          'Ingrese los créditos mínimos aprobados: un número entero entre 1 y el total de créditos del plan.',
-          'Haga clic en "Registrar".',
+          'Haga clic en Nueva Condición.',
+          'Elija la materia que se habilita.',
+          'Ingrese los créditos mínimos aprobados.',
+          'Haga clic en Registrar.',
         ],
       },
       {
         titulo: 'Editar o eliminar una condición',
         pasos: [
-          'Para modificarla, presione "Editar" (ícono de lápiz), cambie los créditos y haga clic en "Guardar Cambios".',
-          'Para quitarla, presione "Eliminar" (ícono de papelera) y confirme. La materia sigue en el plan.',
+          'Presione Editar para modificar los créditos.',
+          'Presione Eliminar para quitar la condición y confirme la acción.',
+          'La materia sigue perteneciendo al plan.',
         ],
       },
     ],
     consejos: [
-      'El total de créditos del plan se muestra en la barra de resumen y limita el valor máximo permitido.',
+      'El total de créditos del plan limita el valor máximo permitido.',
       'Si una materia se quita del plan en la Estructura Semestral, su condición de créditos se elimina automáticamente.',
+    ],
+  },
+
+  '/historial-academico': {
+    ruta: '/historial-academico',
+    modulo: 'Módulo 5 — Historial Académico',
+    titulo: 'Historial Académico',
+    resumen:
+      'Permite consultar y administrar los registros del historial académico de los estudiantes, incluyendo materias, períodos, calificaciones, estados e intentos.',
+    secciones: [
+      {
+        titulo: 'Consultar el historial académico',
+        pasos: [
+          'Al ingresar a la pantalla podrá consultar los registros académicos disponibles.',
+          'Utilice el buscador para localizar los registros de un estudiante.',
+          'Revise la información de estudiante, materia, período, nota, estado e intento.',
+        ],
+      },
+      {
+        titulo: 'Registrar un historial académico',
+        pasos: [
+          'Utilice la opción para agregar un nuevo registro.',
+          'Complete los datos del estudiante y de la asignatura.',
+          'Indique el período académico, la nota, el estado y el intento correspondiente.',
+          'Verifique los datos antes de guardar.',
+        ],
+      },
+      {
+        titulo: 'Editar o eliminar un registro',
+        pasos: [
+          'Localice el registro que desea modificar.',
+          'Presione Editar y actualice los datos necesarios.',
+          'Para quitar un registro, presione Eliminar y confirme la operación.',
+        ],
+      },
+      {
+        titulo: 'Importar registros',
+        pasos: [
+          'Utilice la opción de importar para seleccionar el archivo JSON correspondiente.',
+          'Verifique que el archivo tenga la estructura esperada.',
+          'Confirme la importación y revise los registros cargados.',
+        ],
+      },
+    ],
+    consejos: [
+      'Verifique que el estudiante y la materia correspondan al registro que desea consultar o modificar.',
+      'Revise cuidadosamente el período, la nota, el estado y el número de intento.',
+      'Los datos del historial deben coincidir con los registros académicos oficiales.',
     ],
   },
 };
@@ -481,8 +564,10 @@ export const MANUAL_ROUTES_ORDER = [
   '/planes-estudio',
   '/asignaturas',
   '/estructura-semestral',
+  '/prerrequisitos',
   '/correlativas',
   '/creditos-minimos',
+  '/historial-academico',
 ] as const;
 
 export function getManualForPath(pathname: string): ManualPantalla {
@@ -490,5 +575,6 @@ export function getManualForPath(pathname: string): ManualPantalla {
     pathname.length > 1 && pathname.endsWith('/')
       ? pathname.slice(0, -1)
       : pathname;
+
   return MANUAL_USUARIO[normalized] ?? MANUAL_USUARIO['/'];
 }
