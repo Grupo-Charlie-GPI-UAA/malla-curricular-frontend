@@ -249,3 +249,118 @@ export const requisitosCreditosService = {
     await api.delete(`/requisitos-creditos/${id}`);
   },
 };
+
+
+export type EstadoHistorial =
+  | 'APROBADO'
+  | 'REPROBADO'
+  | 'EN_CURSO'
+  | 'CONVALIDADO';
+
+export interface HistorialAcademico {
+  id: number;
+  periodo: string;
+  nota: number | null;
+  estado: EstadoHistorial;
+  intento: number;
+  created_at: string;
+  usuario_id: number;
+  asignatura_id: number;
+  plan_estudio_id: number | null;
+  usuario: {
+    id: number;
+    nombre_completo: string;
+    ci: string;
+    email: string;
+  };
+  asignatura: {
+    id: number;
+    codigo: string;
+    nombre: string;
+    creditos: number;
+  };
+}
+
+export interface CreateHistorialAcademicoPayload {
+  usuario_id: number;
+  asignatura_id: number;
+  plan_estudio_id: number;
+  periodo: string;
+  nota?: number;
+  estado: EstadoHistorial;
+  intento?: number;
+}
+
+export type UpdateHistorialAcademicoPayload =
+  Partial<CreateHistorialAcademicoPayload>;
+
+export interface ImportarHistorialResponse {
+  total: number;
+  importados: number;
+  rechazados: {
+    fila: number;
+    motivo: string;
+  }[];
+}
+
+export interface FiltrosHistorial {
+  usuario_id?: number;
+  periodo?: string;
+  estado?: EstadoHistorial;
+}
+
+export const historialAcademicoService = {
+  async getAll(
+    filtros?: FiltrosHistorial,
+  ): Promise<HistorialAcademico[]> {
+    const { data } = await api.get<HistorialAcademico[]>(
+      '/historial-academico',
+      { params: filtros },
+    );
+    return data;
+  },
+
+  async getById(id: number): Promise<HistorialAcademico> {
+    const { data } = await api.get<HistorialAcademico>(
+      `/historial-academico/${id}`,
+    );
+    return data;
+  },
+
+  async create(
+    payload: CreateHistorialAcademicoPayload,
+  ): Promise<HistorialAcademico> {
+    const { data } = await api.post<HistorialAcademico>(
+      '/historial-academico',
+      payload,
+    );
+    return data;
+  },
+
+  async update(
+    id: number,
+    payload: UpdateHistorialAcademicoPayload,
+  ): Promise<HistorialAcademico> {
+    const { data } = await api.patch<HistorialAcademico>(
+      `/historial-academico/${id}`,
+      payload,
+    );
+    return data;
+  },
+
+  async remove(id: number): Promise<void> {
+    await api.delete(`/historial-academico/${id}`);
+  },
+
+  async importar(archivo: File): Promise<ImportarHistorialResponse> {
+    const formulario = new FormData();
+    formulario.append('archivo', archivo);
+
+    const { data } = await api.post<ImportarHistorialResponse>(
+      '/historial-academico/importar',
+      formulario,
+    );
+    return data;
+  },
+};
+

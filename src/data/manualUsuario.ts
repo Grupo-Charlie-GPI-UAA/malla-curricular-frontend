@@ -549,7 +549,7 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     consejos: [
       'Verifique que el estudiante y la materia correspondan al registro que desea consultar o modificar.',
       'Revise cuidadosamente el período, la nota, el estado y el número de intento.',
-      'Los datos del historial deben coincidir con los registros académicos oficiales.',
+      'Antes de guardar los cambios, compruebe que la información ingresada sea correcta.',
     ],
   },
 };

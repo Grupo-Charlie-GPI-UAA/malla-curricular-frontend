@@ -1,5 +1,5 @@
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   BookOpen,
   CalendarDays,
@@ -7,216 +7,411 @@ import {
   GraduationCap,
   Search,
   X,
+  Plus,
+  Pencil,
+  Trash2,
+  Upload,
+  RefreshCw,
 } from 'lucide-react';
 import { Modal } from '../components/Modal';
-
-type EstadoAsignatura = 'APROBADA' | 'REPROBADA' | 'EN CURSO';
-
-interface AsignaturaHistorial {
-  codigo: string;
-  nombre: string;
-  periodo: string;
-  creditos: number;
-  calificacion: number | null;
-  estado: EstadoAsignatura;
-}
+import { useAuth } from '../context/authContextStore';
+import {
+  asignaturasService,
+  historialAcademicoService,
+  planesEstudioService,
+  usuariosService,
+  type EstadoHistorial,
+  type HistorialAcademico,
+  type ImportarHistorialResponse,
+} from '../services/endpoints';
 
 interface HistorialEstudiante {
   id: number;
-  matricula: string;
-  ci: string;
   nombre: string;
-  carrera: string;
-  plan: string;
-  asignaturas: AsignaturaHistorial[];
+  ci: string;
+  email: string;
+  asignaturas: HistorialAcademico[];
 }
 
-const initialData: HistorialEstudiante[] = [
-  {
-    id: 1,
-    matricula: '2024-001',
-    ci: '5.123.456',
-    nombre: 'María González',
-    carrera: 'Ingeniería en Informática',
-    plan: 'Plan 2024',
-    asignaturas: [
-      {
-        codigo: 'INF101',
-        nombre: 'Introducción a la Informática',
-        periodo: '2024 - 1.er semestre',
-        creditos: 4,
-        calificacion: 5,
-        estado: 'APROBADA',
-      },
-      {
-        codigo: 'MAT101',
-        nombre: 'Matemática Básica',
-        periodo: '2024 - 1.er semestre',
-        creditos: 5,
-        calificacion: 4,
-        estado: 'APROBADA',
-      },
-      {
-        codigo: 'INF202',
-        nombre: 'Programación II',
-        periodo: '2024 - 2.º semestre',
-        creditos: 5,
-        calificacion: 3,
-        estado: 'APROBADA',
-      },
-      {
-        codigo: 'INF203',
-        nombre: 'Estructuras de Datos',
-        periodo: '2025 - 1.er semestre',
-        creditos: 5,
-        calificacion: null,
-        estado: 'EN CURSO',
-      },
-      {
-        codigo: 'MAT202',
-        nombre: 'Matemática Discreta',
-        periodo: '2025 - 1.er semestre',
-        creditos: 4,
-        calificacion: 2,
-        estado: 'REPROBADA',
-      },
-    ],
-  },
-  {
-    id: 2,
-    matricula: '2023-015',
-    ci: '4.987.321',
-    nombre: 'Carlos Ramírez',
-    carrera: 'Ingeniería en Informática',
-    plan: 'Plan 2024',
-    asignaturas: [
-      {
-        codigo: 'INF101',
-        nombre: 'Introducción a la Informática',
-        periodo: '2023 - 1.er semestre',
-        creditos: 4,
-        calificacion: 4,
-        estado: 'APROBADA',
-      },
-      {
-        codigo: 'MAT101',
-        nombre: 'Matemática Básica',
-        periodo: '2023 - 1.er semestre',
-        creditos: 5,
-        calificacion: 3,
-        estado: 'APROBADA',
-      },
-      {
-        codigo: 'INF202',
-        nombre: 'Programación II',
-        periodo: '2024 - 1.er semestre',
-        creditos: 5,
-        calificacion: 2,
-        estado: 'REPROBADA',
-      },
-    ],
-  },
-  {
-    id: 3,
-    matricula: '2025-008',
-    ci: '6.234.567',
-    nombre: 'Lucía Fernández',
-    carrera: 'Ingeniería Comercial',
-    plan: 'Plan 2025',
-    asignaturas: [
-      {
-        codigo: 'ADM101',
-        nombre: 'Introducción a la Administración',
-        periodo: '2025 - 1.er semestre',
-        creditos: 4,
-        calificacion: 5,
-        estado: 'APROBADA',
-      },
-      {
-        codigo: 'ECO101',
-        nombre: 'Economía General',
-        periodo: '2025 - 1.er semestre',
-        creditos: 4,
-        calificacion: null,
-        estado: 'EN CURSO',
-      },
-    ],
-  },
+interface FormularioHistorial {
+  usuario_id: string;
+  asignatura_id: string;
+  plan_estudio_id: string;
+  periodo: string;
+  nota: string;
+  estado: EstadoHistorial;
+  intento: string;
+}
+
+const formularioInicial: FormularioHistorial = {
+  usuario_id: '',
+  asignatura_id: '',
+  plan_estudio_id: '',
+  periodo: '',
+  nota: '',
+  estado: 'EN_CURSO',
+  intento: '1',
+};
+
+const estados: EstadoHistorial[] = [
+  'APROBADO',
+  'REPROBADO',
+  'EN_CURSO',
+  'CONVALIDADO',
 ];
 
-const estadoStyles: Record<EstadoAsignatura, React.CSSProperties> = {
-  APROBADA: {
+const estadoLabels: Record<EstadoHistorial, string> = {
+  APROBADO: 'Aprobado',
+  REPROBADO: 'Reprobado',
+  EN_CURSO: 'En curso',
+  CONVALIDADO: 'Convalidado',
+};
+
+const estadoStyles: Record<EstadoHistorial, React.CSSProperties> = {
+  APROBADO: {
     color: '#166534',
     background: '#dcfce7',
   },
-  REPROBADA: {
+  REPROBADO: {
     color: '#991b1b',
     background: '#fee2e2',
   },
-  'EN CURSO': {
+  EN_CURSO: {
     color: '#92400e',
     background: '#fef3c7',
   },
+  CONVALIDADO: {
+    color: '#1e40af',
+    background: '#dbeafe',
+  },
 };
 
+function obtenerMensajeError(error: unknown): string {
+  const respuesta = error as {
+    response?: {
+      data?: {
+        message?: string | string[];
+      };
+    };
+  };
+
+  const mensaje = respuesta.response?.data?.message;
+
+  if (Array.isArray(mensaje)) {
+    return mensaje.join(', ');
+  }
+
+  if (mensaje) {
+    return mensaje;
+  }
+
+  if (error instanceof Error) {
+    return error.message;
+  }
+
+  return 'Ocurrió un error al procesar la solicitud.';
+}
+
+function formatearPeriodo(periodo: string): string {
+  const [anio, semestre] = periodo.split('-');
+
+  if (!anio || !semestre) return periodo;
+
+  return `${anio} - ${semestre}° semestre`;
+}
+
 export function HistorialAcademicoPage() {
-  const [items] = useState<HistorialEstudiante[]>(initialData);
+  const { usuario } = useAuth();
+
+  const puedeEditar = ['ADMIN', 'COORDINADOR'].includes(
+    usuario?.rol?.nombre?.toUpperCase() ?? '',
+  );
+
+  const [registros, setRegistros] = useState<HistorialAcademico[]>([]);
+  const [usuarios, setUsuarios] = useState<
+    Awaited<ReturnType<typeof usuariosService.getAll>>
+  >([]);
+  const [asignaturas, setAsignaturas] = useState<
+    Awaited<ReturnType<typeof asignaturasService.getAll>>
+  >([]);
+  const [planes, setPlanes] = useState<
+    Awaited<ReturnType<typeof planesEstudioService.getAll>>
+  >([]);
+
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [mensaje, setMensaje] = useState('');
+  const [resultadoImportacion, setResultadoImportacion] =
+    useState<ImportarHistorialResponse | null>(null);
+
   const [search, setSearch] = useState('');
-  const [carreraFilter, setCarreraFilter] = useState('TODAS');
   const [estadoFilter, setEstadoFilter] = useState('TODOS');
+
   const [selected, setSelected] = useState<HistorialEstudiante | null>(null);
 
-  const carreras = useMemo(
-    () => [...new Set(items.map((item) => item.carrera))],
-    [items],
-  );
+  const [modalFormulario, setModalFormulario] = useState(false);
+  const [registroEditar, setRegistroEditar] =
+    useState<HistorialAcademico | null>(null);
+  const [formulario, setFormulario] =
+    useState<FormularioHistorial>(formularioInicial);
+
+  const [archivo, setArchivo] = useState<File | null>(null);
+  const [importando, setImportando] = useState(false);
+
+  const cargarDatos = async () => {
+  try {
+    const [historial, listaUsuarios, listaAsignaturas, listaPlanes] =
+      await Promise.all([
+        historialAcademicoService.getAll(),
+        usuariosService.getAll(),
+        asignaturasService.getAll(),
+        planesEstudioService.getAll(),
+      ]);
+
+    setError('');
+
+      setRegistros(historial);
+      setUsuarios(listaUsuarios);
+      setAsignaturas(listaAsignaturas);
+      setPlanes(listaPlanes);
+    } catch (err) {
+      setError(obtenerMensajeError(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+useEffect(() => {
+  let activo = true;
+
+  Promise.all([
+    historialAcademicoService.getAll(),
+    usuariosService.getAll(),
+    asignaturasService.getAll(),
+    planesEstudioService.getAll(),
+  ])
+    .then(([historial, listaUsuarios, listaAsignaturas, listaPlanes]) => {
+      if (!activo) return;
+
+      setError('');
+      setRegistros(historial);
+      setUsuarios(listaUsuarios);
+      setAsignaturas(listaAsignaturas);
+      setPlanes(listaPlanes);
+    })
+    .catch((err) => {
+      if (activo) {
+        setError(obtenerMensajeError(err));
+      }
+    })
+    .finally(() => {
+      if (activo) {
+        setLoading(false);
+      }
+    });
+
+  return () => {
+    activo = false;
+  };
+}, []);
+
+  const estudiantes = useMemo<HistorialEstudiante[]>(() => {
+    const agrupados = new Map<number, HistorialEstudiante>();
+
+    registros.forEach((registro) => {
+      const idUsuario = registro.usuario_id;
+
+      if (!agrupados.has(idUsuario)) {
+        agrupados.set(idUsuario, {
+          id: idUsuario,
+          nombre: registro.usuario.nombre_completo,
+          ci: registro.usuario.ci,
+          email: registro.usuario.email,
+          asignaturas: [],
+        });
+      }
+
+      agrupados.get(idUsuario)?.asignaturas.push(registro);
+    });
+
+    return Array.from(agrupados.values());
+  }, [registros]);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return items.filter((item) => {
-      const matchesSearch = [
-        item.nombre,
-        item.matricula,
-        item.ci,
-      ].some((value) => value.toLowerCase().includes(query));
+    return estudiantes.filter((estudiante) => {
+      const coincideBusqueda = [
+        estudiante.nombre,
+        estudiante.ci,
+        estudiante.email,
+      ].some((valor) => valor.toLowerCase().includes(query));
 
-      const matchesCarrera =
-        carreraFilter === 'TODAS' || item.carrera === carreraFilter;
+      const coincideEstado =
+        estadoFilter === 'TODOS' ||
+        estudiante.asignaturas.some(
+          (asignatura) => asignatura.estado === estadoFilter,
+        );
 
-      const estados = item.asignaturas.map((asignatura) => asignatura.estado);
-      const matchesEstado =
-        estadoFilter === 'TODOS' || estados.includes(estadoFilter as EstadoAsignatura);
-
-      return matchesSearch && matchesCarrera && matchesEstado;
+      return coincideBusqueda && coincideEstado;
     });
-  }, [items, search, carreraFilter, estadoFilter]);
+  }, [estudiantes, search, estadoFilter]);
 
   const getTotals = (estudiante: HistorialEstudiante) => {
-    const asignaturas = estudiante.asignaturas;
+    const materias = estudiante.asignaturas;
 
     return {
-      aprobadas: asignaturas.filter((item) => item.estado === 'APROBADA').length,
-      reprobadas: asignaturas.filter((item) => item.estado === 'REPROBADA').length,
-      enCurso: asignaturas.filter((item) => item.estado === 'EN CURSO').length,
-      creditos: asignaturas
-        .filter((item) => item.estado === 'APROBADA')
-        .reduce((total, item) => total + item.creditos, 0),
+      aprobadas: materias.filter((item) => item.estado === 'APROBADO').length,
+      reprobadas: materias.filter((item) => item.estado === 'REPROBADO').length,
+      enCurso: materias.filter((item) => item.estado === 'EN_CURSO').length,
+      convalidadas: materias.filter((item) => item.estado === 'CONVALIDADO')
+        .length,
+      creditos: materias
+        .filter(
+          (item) =>
+            item.estado === 'APROBADO' || item.estado === 'CONVALIDADO',
+        )
+        .reduce((total, item) => total + item.asignatura.creditos, 0),
     };
   };
 
-  const getGlobalTotals = () => {
-    const asignaturas = items.flatMap((item) => item.asignaturas);
-
+  const totales = useMemo(() => {
     return {
-      estudiantes: items.length,
-      aprobadas: asignaturas.filter((item) => item.estado === 'APROBADA').length,
-      reprobadas: asignaturas.filter((item) => item.estado === 'REPROBADA').length,
-      enCurso: asignaturas.filter((item) => item.estado === 'EN CURSO').length,
+      estudiantes: estudiantes.length,
+      aprobadas: registros.filter((item) => item.estado === 'APROBADO').length,
+      reprobadas: registros.filter((item) => item.estado === 'REPROBADO').length,
+      enCurso: registros.filter((item) => item.estado === 'EN_CURSO').length,
     };
+  }, [estudiantes, registros]);
+
+  const abrirNuevo = () => {
+    setRegistroEditar(null);
+    setFormulario(formularioInicial);
+    setError('');
+    setModalFormulario(true);
   };
 
-  const totals = getGlobalTotals();
+  const abrirEdicion = (registro: HistorialAcademico) => {
+    setRegistroEditar(registro);
+
+    setFormulario({
+      usuario_id: String(registro.usuario_id),
+      asignatura_id: String(registro.asignatura_id),
+      plan_estudio_id: String(registro.plan_estudio_id ?? ''),
+      periodo: registro.periodo,
+      nota: registro.nota === null ? '' : String(registro.nota),
+      estado: registro.estado,
+      intento: String(registro.intento),
+    });
+
+    setError('');
+    setModalFormulario(true);
+  };
+
+  const guardarRegistro = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!puedeEditar) return;
+
+    const nota = formulario.nota.trim();
+    const periodoValido = /^\d{4}-[12]$/.test(formulario.periodo);
+
+    if (!periodoValido) {
+      setError('El período debe tener el formato 2026-1 o 2026-2.');
+      return;
+    }
+
+    if (nota && (Number(nota) < 0 || Number(nota) > 5)) {
+      setError('La calificación debe estar entre 0 y 5.');
+      return;
+    }
+
+    const payload = {
+      usuario_id: Number(formulario.usuario_id),
+      asignatura_id: Number(formulario.asignatura_id),
+      plan_estudio_id: Number(formulario.plan_estudio_id),
+      periodo: formulario.periodo,
+      ...(nota ? { nota: Number(nota) } : {}),
+      estado: formulario.estado,
+      intento: Number(formulario.intento),
+    };
+
+    setSaving(true);
+    setError('');
+
+    try {
+      if (registroEditar) {
+        await historialAcademicoService.update(registroEditar.id, payload);
+        setMensaje('Registro actualizado correctamente.');
+      } else {
+        await historialAcademicoService.create(payload);
+        setMensaje('Registro creado correctamente.');
+      }
+
+      setModalFormulario(false);
+      setRegistroEditar(null);
+      setFormulario(formularioInicial);
+
+      await cargarDatos();
+    } catch (err) {
+      setError(obtenerMensajeError(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const eliminarRegistro = async (registro: HistorialAcademico) => {
+    if (!puedeEditar) return;
+
+    const confirmar = window.confirm(
+      `¿Deseás eliminar el historial de ${registro.usuario.nombre_completo} para ${registro.asignatura.nombre}?`,
+    );
+
+    if (!confirmar) return;
+
+    setError('');
+    setMensaje('');
+
+    try {
+      await historialAcademicoService.remove(registro.id);
+      setMensaje('Registro eliminado correctamente.');
+
+      setSelected(null);
+      await cargarDatos();
+    } catch (err) {
+      setError(obtenerMensajeError(err));
+    }
+  };
+
+  const importarArchivo = async () => {
+    if (!puedeEditar || !archivo) return;
+
+    setImportando(true);
+    setError('');
+    setMensaje('');
+    setResultadoImportacion(null);
+
+    try {
+      const resultado = await historialAcademicoService.importar(archivo);
+
+      setResultadoImportacion(resultado);
+      setMensaje(
+        `Importación finalizada: ${resultado.importados} de ${resultado.total} registros importados.`,
+      );
+
+      setArchivo(null);
+      await cargarDatos();
+    } catch (err) {
+      setError(obtenerMensajeError(err));
+    } finally {
+      setImportando(false);
+    }
+  };
+
+  const planesDisponibles = planes.filter(
+    (plan) => plan.vigente || plan.id === Number(formulario.plan_estudio_id),
+  );
 
   return (
     <div>
@@ -224,10 +419,72 @@ export function HistorialAcademicoPage() {
         <div>
           <h1 className="page-header__title">Historial Académico</h1>
           <p className="page-header__subtitle">
-            Consulta de la trayectoria académica y el rendimiento de los estudiantes.
+            Consulta de la trayectoria académica y el rendimiento de los
+            estudiantes.
           </p>
         </div>
+
+        <button
+          type="button"
+          className="btn btn--secondary"
+          onClick={() => void cargarDatos()}
+          disabled={loading}
+        >
+          <RefreshCw size={16} />
+          Actualizar
+        </button>
       </div>
+
+      {error && (
+        <div
+          role="alert"
+          style={{
+            padding: 12,
+            marginBottom: 16,
+            borderRadius: 8,
+            background: '#fee2e2',
+            color: '#991b1b',
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      {mensaje && (
+        <div
+          role="status"
+          style={{
+            padding: 12,
+            marginBottom: 16,
+            borderRadius: 8,
+            background: '#dcfce7',
+            color: '#166534',
+          }}
+        >
+          {mensaje}
+        </div>
+      )}
+
+      {resultadoImportacion && resultadoImportacion.rechazados.length > 0 && (
+        <div
+          style={{
+            padding: 14,
+            marginBottom: 16,
+            borderRadius: 8,
+            background: '#fef3c7',
+            color: '#92400e',
+          }}
+        >
+          <strong>Registros rechazados:</strong>
+          <ul>
+            {resultadoImportacion.rechazados.map((item, index) => (
+              <li key={`${item.fila}-${index}`}>
+                Fila {item.fila}: {item.motivo}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div
         style={{
@@ -243,7 +500,7 @@ export function HistorialAcademicoPage() {
             <span>Estudiantes</span>
           </div>
           <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
-            {totals.estudiantes}
+            {totales.estudiantes}
           </h2>
         </div>
 
@@ -253,7 +510,7 @@ export function HistorialAcademicoPage() {
             <span>Materias aprobadas</span>
           </div>
           <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
-            {totals.aprobadas}
+            {totales.aprobadas}
           </h2>
         </div>
 
@@ -263,7 +520,7 @@ export function HistorialAcademicoPage() {
             <span>Materias en curso</span>
           </div>
           <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
-            {totals.enCurso}
+            {totales.enCurso}
           </h2>
         </div>
 
@@ -273,13 +530,16 @@ export function HistorialAcademicoPage() {
             <span>Materias reprobadas</span>
           </div>
           <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
-            {totals.reprobadas}
+            {totales.reprobadas}
           </h2>
         </div>
       </div>
 
       <div className="card">
-        <div className="toolbar">
+        <div
+          className="toolbar"
+          style={{ flexWrap: 'wrap', gap: 12 }}
+        >
           <div
             className="toolbar__filters"
             style={{ flexWrap: 'wrap', flex: 1 }}
@@ -289,25 +549,11 @@ export function HistorialAcademicoPage() {
               <input
                 type="text"
                 className="form-control"
-                placeholder="Buscar por nombre, matrícula o CI..."
+                placeholder="Buscar por nombre, CI o correo..."
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
             </div>
-
-            <select
-              className="form-control"
-              value={carreraFilter}
-              onChange={(event) => setCarreraFilter(event.target.value)}
-              aria-label="Filtrar por carrera"
-            >
-              <option value="TODAS">Todas las carreras</option>
-              {carreras.map((carrera) => (
-                <option key={carrera} value={carrera}>
-                  {carrera}
-                </option>
-              ))}
-            </select>
 
             <select
               className="form-control"
@@ -316,18 +562,65 @@ export function HistorialAcademicoPage() {
               aria-label="Filtrar por estado académico"
             >
               <option value="TODOS">Todos los estados</option>
-              <option value="APROBADA">Con materias aprobadas</option>
-              <option value="REPROBADA">Con materias reprobadas</option>
-              <option value="EN CURSO">Con materias en curso</option>
+              <option value="APROBADO">Con materias aprobadas</option>
+              <option value="REPROBADO">Con materias reprobadas</option>
+              <option value="EN_CURSO">Con materias en curso</option>
+              <option value="CONVALIDADO">Con materias convalidadas</option>
             </select>
           </div>
 
           <span className="toolbar__meta">
-            {filtered.length} de {items.length} estudiantes
+            {filtered.length} de {estudiantes.length} estudiantes
           </span>
+
+          {puedeEditar && (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={abrirNuevo}
+              >
+                <Plus size={16} />
+                Nuevo registro
+              </button>
+
+              <label
+                className="btn btn--secondary"
+                style={{ cursor: 'pointer' }}
+              >
+                <Upload size={16} />
+                Seleccionar JSON
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  style={{ display: 'none' }}
+                  onChange={(event) =>
+                    setArchivo(event.target.files?.[0] ?? null)
+                  }
+                />
+              </label>
+
+              {archivo && (
+                <button
+                  type="button"
+                  className="btn btn--primary"
+                  onClick={() => void importarArchivo()}
+                  disabled={importando}
+                >
+                  {importando ? 'Importando...' : 'Importar archivo'}
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div className="state-box">
+            <div className="state-box__title">
+              Cargando historial académico...
+            </div>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="state-box">
             <div className="state-box__icon">
               <Search size={24} />
@@ -344,9 +637,8 @@ export function HistorialAcademicoPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>Matrícula</th>
                   <th>Estudiante</th>
-                  <th>Carrera</th>
+                  <th>Correo electrónico</th>
                   <th>Materias</th>
                   <th>Créditos aprobados</th>
                   <th style={{ textAlign: 'right' }}>Detalle</th>
@@ -360,20 +652,14 @@ export function HistorialAcademicoPage() {
                   return (
                     <tr key={item.id}>
                       <td>
-                        <span className="code-chip">{item.matricula}</span>
-                      </td>
-                      <td>
                         <strong>{item.nombre}</strong>
                         <div style={{ fontSize: 12, opacity: 0.7 }}>
                           CI: {item.ci}
                         </div>
                       </td>
-                      <td>
-                        <strong>{item.carrera}</strong>
-                        <div style={{ fontSize: 12, opacity: 0.7 }}>
-                          {item.plan}
-                        </div>
-                      </td>
+
+                      <td>{item.email}</td>
+
                       <td>
                         <div style={{ fontSize: 13 }}>
                           <span style={{ color: '#166534' }}>
@@ -389,7 +675,9 @@ export function HistorialAcademicoPage() {
                           </span>
                         </div>
                       </td>
+
                       <td>{studentTotals.creditos}</td>
+
                       <td style={{ textAlign: 'right' }}>
                         <button
                           type="button"
@@ -414,19 +702,19 @@ export function HistorialAcademicoPage() {
         <Modal
           isOpen={Boolean(selected)}
           title="Detalle del Historial Académico"
-          subtitle={`${selected.nombre} · Matrícula ${selected.matricula}`}
+          subtitle={`${selected.nombre} · CI ${selected.ci}`}
           onClose={() => setSelected(null)}
           size="lg"
         >
           <div style={{ display: 'grid', gap: 12, marginBottom: 20 }}>
             <div>
+              <strong>Estudiante:</strong> {selected.nombre}
+            </div>
+            <div>
               <strong>Cédula:</strong> {selected.ci}
             </div>
             <div>
-              <strong>Carrera:</strong> {selected.carrera}
-            </div>
-            <div>
-              <strong>Plan de estudio:</strong> {selected.plan}
+              <strong>Correo:</strong> {selected.email}
             </div>
           </div>
 
@@ -438,25 +726,33 @@ export function HistorialAcademicoPage() {
                   <th>Período</th>
                   <th>Créditos</th>
                   <th>Calificación</th>
+                  <th>Intento</th>
                   <th>Estado</th>
+                  {puedeEditar && <th>Acciones</th>}
                 </tr>
               </thead>
+
               <tbody>
-                {selected.asignaturas.map((asignatura) => (
-                  <tr key={`${asignatura.codigo}-${asignatura.periodo}`}>
+                {selected.asignaturas.map((registro) => (
+                  <tr key={registro.id}>
                     <td>
-                      <span className="code-chip">{asignatura.codigo}</span>
+                      <span className="code-chip">
+                        {registro.asignatura.codigo}
+                      </span>
                       <div style={{ marginTop: 4 }}>
-                        {asignatura.nombre}
+                        {registro.asignatura.nombre}
                       </div>
                     </td>
-                    <td>{asignatura.periodo}</td>
-                    <td>{asignatura.creditos}</td>
-                    <td>{asignatura.calificacion ?? 'Pendiente'}</td>
+
+                    <td>{formatearPeriodo(registro.periodo)}</td>
+                    <td>{registro.asignatura.creditos}</td>
+                    <td>{registro.nota ?? 'Pendiente'}</td>
+                    <td>{registro.intento}</td>
+
                     <td>
                       <span
                         style={{
-                          ...estadoStyles[asignatura.estado],
+                          ...estadoStyles[registro.estado],
                           display: 'inline-block',
                           padding: '4px 9px',
                           borderRadius: 20,
@@ -465,9 +761,33 @@ export function HistorialAcademicoPage() {
                           whiteSpace: 'nowrap',
                         }}
                       >
-                        {asignatura.estado}
+                        {estadoLabels[registro.estado]}
                       </span>
                     </td>
+
+                    {puedeEditar && (
+                      <td>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            title="Editar registro"
+                            onClick={() => abrirEdicion(registro)}
+                          >
+                            <Pencil size={16} />
+                          </button>
+
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            title="Eliminar registro"
+                            onClick={() => void eliminarRegistro(registro)}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -483,6 +803,214 @@ export function HistorialAcademicoPage() {
               Cerrar
             </button>
           </div>
+        </Modal>
+      )}
+
+      {modalFormulario && (
+        <Modal
+          isOpen={modalFormulario}
+          title={registroEditar ? 'Editar registro académico' : 'Nuevo registro académico'}
+          subtitle="Completá los datos del historial académico."
+          onClose={() => {
+            setModalFormulario(false);
+            setRegistroEditar(null);
+            setError('');
+          }}
+          size="lg"
+        >
+          <form onSubmit={guardarRegistro}>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: 14,
+              }}
+            >
+              <div>
+                <label className="form-label">Estudiante</label>
+                <select
+                  className="form-control"
+                  value={formulario.usuario_id}
+                  onChange={(event) =>
+                    setFormulario({
+                      ...formulario,
+                      usuario_id: event.target.value,
+                    })
+                  }
+                  required
+                  disabled={Boolean(registroEditar)}
+                >
+                  <option value="">Seleccionar estudiante</option>
+                  {usuarios.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nombre_completo} - {item.ci}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="form-label">Asignatura</label>
+                <select
+                  className="form-control"
+                  value={formulario.asignatura_id}
+                  onChange={(event) =>
+                    setFormulario({
+                      ...formulario,
+                      asignatura_id: event.target.value,
+                    })
+                  }
+                  required
+                >
+                  <option value="">Seleccionar asignatura</option>
+                  {asignaturas.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.codigo} - {item.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="form-label">Plan de estudio</label>
+                <select
+                  className="form-control"
+                  value={formulario.plan_estudio_id}
+                  onChange={(event) =>
+                    setFormulario({
+                      ...formulario,
+                      plan_estudio_id: event.target.value,
+                    })
+                  }
+                  required
+                >
+                  <option value="">Seleccionar plan</option>
+                  {planesDisponibles.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nombre_plan}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="form-label">Período</label>
+                <input
+                  className="form-control"
+                  type="text"
+                  placeholder="2026-1"
+                  value={formulario.periodo}
+                  onChange={(event) =>
+                    setFormulario({
+                      ...formulario,
+                      periodo: event.target.value,
+                    })
+                  }
+                  pattern="\d{4}-[12]"
+                  title="Usá el formato 2026-1 o 2026-2"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="form-label">Calificación</label>
+                <input
+                  className="form-control"
+                  type="number"
+                  min="0"
+                  max="5"
+                  step="0.01"
+                  placeholder="Ej.: 4"
+                  value={formulario.nota}
+                  onChange={(event) =>
+                    setFormulario({
+                      ...formulario,
+                      nota: event.target.value,
+                    })
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="form-label">Estado</label>
+                <select
+                  className="form-control"
+                  value={formulario.estado}
+                  onChange={(event) =>
+                    setFormulario({
+                      ...formulario,
+                      estado: event.target.value as EstadoHistorial,
+                    })
+                  }
+                  required
+                >
+                  {estados.map((estado) => (
+                    <option key={estado} value={estado}>
+                      {estadoLabels[estado]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="form-label">Número de intento</label>
+                <input
+                  className="form-control"
+                  type="number"
+                  min="1"
+                  step="1"
+                  value={formulario.intento}
+                  onChange={(event) =>
+                    setFormulario({
+                      ...formulario,
+                      intento: event.target.value,
+                    })
+                  }
+                  required
+                />
+              </div>
+            </div>
+
+            {error && (
+              <p style={{ color: '#991b1b', marginTop: 14 }} role="alert">
+                {error}
+              </p>
+            )}
+
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: 8,
+                marginTop: 22,
+              }}
+            >
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => {
+                  setModalFormulario(false);
+                  setRegistroEditar(null);
+                  setError('');
+                }}
+                disabled={saving}
+              >
+                Cancelar
+              </button>
+
+              <button
+                type="submit"
+                className="btn btn--primary"
+                disabled={saving}
+              >
+                {saving
+                  ? 'Guardando...'
+                  : registroEditar
+                    ? 'Guardar cambios'
+                    : 'Crear registro'}
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
     </div>
