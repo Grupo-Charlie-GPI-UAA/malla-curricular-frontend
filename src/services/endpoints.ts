@@ -359,6 +359,11 @@ export const historialAcademicoService = {
     const { data } = await api.post<ImportarHistorialResponse>(
       '/historial-academico/importar',
       formulario,
+      {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      },
     );
     return data;
   },

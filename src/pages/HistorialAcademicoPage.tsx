@@ -24,6 +24,7 @@ import {
   type HistorialAcademico,
   type ImportarHistorialResponse,
 } from '../services/endpoints';
+import { getUserPermissions } from '../utils/permissions';
 
 interface HistorialEstudiante {
   id: number;
@@ -122,10 +123,9 @@ function formatearPeriodo(periodo: string): string {
 
 export function HistorialAcademicoPage() {
   const { usuario } = useAuth();
+  const { canAccessUsuarios, canWriteAcademic } = getUserPermissions(usuario);
 
-  const puedeEditar = ['ADMIN', 'COORDINADOR'].includes(
-    usuario?.rol?.nombre?.toUpperCase() ?? '',
-  );
+  const puedeEditar = canWriteAcademic;
 
   const [registros, setRegistros] = useState<HistorialAcademico[]>([]);
   const [usuarios, setUsuarios] = useState<
@@ -160,61 +160,78 @@ export function HistorialAcademicoPage() {
   const [importando, setImportando] = useState(false);
 
   const cargarDatos = async () => {
-  try {
-    const [historial, listaUsuarios, listaAsignaturas, listaPlanes] =
-      await Promise.all([
-        historialAcademicoService.getAll(),
-        usuariosService.getAll(),
-        asignaturasService.getAll(),
-        planesEstudioService.getAll(),
-      ]);
+    setLoading(true);
+    try {
+      const [historialRes, usuariosRes, asignaturasRes, planesRes] =
+        await Promise.allSettled([
+          historialAcademicoService.getAll(),
+          canAccessUsuarios ? usuariosService.getAll() : Promise.resolve([]),
+          asignaturasService.getAll(),
+          planesEstudioService.getAll(),
+        ]);
 
-    setError('');
+      if (historialRes.status === 'rejected') {
+        setError(obtenerMensajeError(historialRes.reason));
+        return;
+      }
 
-      setRegistros(historial);
-      setUsuarios(listaUsuarios);
-      setAsignaturas(listaAsignaturas);
-      setPlanes(listaPlanes);
-    } catch (err) {
-      setError(obtenerMensajeError(err));
+      setError('');
+      setRegistros(historialRes.value);
+
+      if (usuariosRes.status === 'fulfilled') {
+        setUsuarios(usuariosRes.value);
+      }
+      if (asignaturasRes.status === 'fulfilled') {
+        setAsignaturas(asignaturasRes.value);
+      }
+      if (planesRes.status === 'fulfilled') {
+        setPlanes(planesRes.value);
+      }
     } finally {
       setLoading(false);
     }
   };
 
-useEffect(() => {
-  let activo = true;
+  useEffect(() => {
+    let activo = true;
 
-  Promise.all([
-    historialAcademicoService.getAll(),
-    usuariosService.getAll(),
-    asignaturasService.getAll(),
-    planesEstudioService.getAll(),
-  ])
-    .then(([historial, listaUsuarios, listaAsignaturas, listaPlanes]) => {
-      if (!activo) return;
+    Promise.allSettled([
+      historialAcademicoService.getAll(),
+      canAccessUsuarios ? usuariosService.getAll() : Promise.resolve([]),
+      asignaturasService.getAll(),
+      planesEstudioService.getAll(),
+    ])
+      .then(([historialRes, usuariosRes, asignaturasRes, planesRes]) => {
+        if (!activo) return;
 
-      setError('');
-      setRegistros(historial);
-      setUsuarios(listaUsuarios);
-      setAsignaturas(listaAsignaturas);
-      setPlanes(listaPlanes);
-    })
-    .catch((err) => {
-      if (activo) {
-        setError(obtenerMensajeError(err));
-      }
-    })
-    .finally(() => {
-      if (activo) {
-        setLoading(false);
-      }
-    });
+        if (historialRes.status === 'rejected') {
+          setError(obtenerMensajeError(historialRes.reason));
+          return;
+        }
 
-  return () => {
-    activo = false;
-  };
-}, []);
+        setError('');
+        setRegistros(historialRes.value);
+
+        if (usuariosRes.status === 'fulfilled') {
+          setUsuarios(usuariosRes.value);
+        }
+        if (asignaturasRes.status === 'fulfilled') {
+          setAsignaturas(asignaturasRes.value);
+        }
+        if (planesRes.status === 'fulfilled') {
+          setPlanes(planesRes.value);
+        }
+      })
+      .finally(() => {
+        if (activo) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [canAccessUsuarios]);
 
   const estudiantes = useMemo<HistorialEstudiante[]>(() => {
     const agrupados = new Map<number, HistorialEstudiante>();
@@ -408,6 +425,21 @@ useEffect(() => {
       setImportando(false);
     }
   };
+
+  const usuariosDisponibles = useMemo(() => {
+    if (usuarios.length > 0) {
+      return usuarios.map((u) => ({
+        id: u.id,
+        nombre_completo: u.nombre_completo,
+        ci: u.ci,
+      }));
+    }
+    return estudiantes.map((e) => ({
+      id: e.id,
+      nombre_completo: e.nombre,
+      ci: e.ci,
+    }));
+  }, [usuarios, estudiantes]);
 
   const planesDisponibles = planes.filter(
     (plan) => plan.vigente || plan.id === Number(formulario.plan_estudio_id),
@@ -841,7 +873,7 @@ useEffect(() => {
                   disabled={Boolean(registroEditar)}
                 >
                   <option value="">Seleccionar estudiante</option>
-                  {usuarios.map((item) => (
+                  {usuariosDisponibles.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.nombre_completo} - {item.ci}
                     </option>

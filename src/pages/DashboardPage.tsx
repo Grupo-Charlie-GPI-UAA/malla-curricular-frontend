@@ -8,6 +8,7 @@ import {
   Gauge,
   GitMerge,
   GraduationCap,
+  History,
   LayoutGrid,
   ShieldCheck,
   Users,
@@ -305,6 +306,27 @@ export function DashboardPage() {
               <span className="module-link__left">
                 <Gauge size={16} />
                 <span>Créditos Mínimos</span>
+              </span>
+              <ArrowRight size={15} className="module-link__arrow" />
+            </Link>
+          </div>
+        </article>
+
+        <article className="module-card">
+          <div className="module-card__header">
+            <div className="module-card__tag">Módulo 5</div>
+            <h2 className="module-card__title">Historial Académico</h2>
+          </div>
+          <p className="module-card__desc">
+            {permissions.canWriteAcademic
+              ? 'Registro, importación y consulta del historial académico de estudiantes.'
+              : 'Consulta del historial académico y materias cursadas.'}
+          </p>
+          <div className="module-card__links">
+            <Link to="/historial-academico" className="module-link">
+              <span className="module-link__left">
+                <History size={16} />
+                <span>Historial Académico</span>
               </span>
               <ArrowRight size={15} className="module-link__arrow" />
             </Link>
