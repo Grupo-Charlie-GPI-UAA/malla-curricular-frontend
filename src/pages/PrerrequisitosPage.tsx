@@ -1,5 +1,5 @@
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   BookMarked,
   Pencil,
@@ -11,81 +11,149 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
+import {
+  correlativasService,
+  planAsignaturasService,
+  planesEstudioService,
+} from '../services/endpoints';
 import { getUserPermissions } from '../utils/permissions';
 import type {
-  Prerrequisito,
-  PrerrequisitoForm,
+  Correlativa,
+  PlanAsignatura,
+  PlanEstudio,
 } from '../types/models';
 
-// Datos de ejemplo para visualizar el módulo.
-// Se reemplazarán por los datos del backend cuando esté integrado.
-const initialData: Prerrequisito[] = [
-  {
-    id: 1,
-    asignaturaCodigo: 'INF101',
-    asignaturaNombre: 'Introducción a la Informática',
-    prerrequisitoCodigo: 'MAT101',
-    prerrequisitoNombre: 'Matemática Básica',
-  },
-  {
-    id: 2,
-    asignaturaCodigo: 'INF202',
-    asignaturaNombre: 'Programación II',
-    prerrequisitoCodigo: 'INF101',
-    prerrequisitoNombre: 'Introducción a la Informática',
-  },
-  {
-    id: 3,
-    asignaturaCodigo: 'INF203',
-    asignaturaNombre: 'Estructuras de Datos',
-    prerrequisitoCodigo: 'INF202',
-    prerrequisitoNombre: 'Programación II',
-  },
-  {
-    id: 4,
-    asignaturaCodigo: 'INF301',
-    asignaturaNombre: 'Bases de Datos II',
-    prerrequisitoCodigo: 'INF201',
-    prerrequisitoNombre: 'Bases de Datos I',
-  },
-  {
-    id: 5,
-    asignaturaCodigo: 'INF302',
-    asignaturaNombre: 'Ingeniería de Software',
-    prerrequisitoCodigo: 'INF203',
-    prerrequisitoNombre: 'Estructuras de Datos',
-  },
-];
+interface PrerrequisitoForm {
+  asignaturaId: string;
+  prerrequisitoId: string;
+}
 
 const emptyForm: PrerrequisitoForm = {
-  asignaturaCodigo: '',
-  prerrequisitoCodigo: '',
+  asignaturaId: '',
+  prerrequisitoId: '',
 };
+
+function nombreAsignatura(item: PlanAsignatura): string {
+  if (!item.asignatura) {
+    return 'Asignatura no disponible';
+  }
+
+  return `${item.asignatura.codigo} - ${item.asignatura.nombre}`;
+}
 
 export function PrerrequisitosPage() {
   const { usuario } = useAuth();
   const { canWriteAcademic } = getUserPermissions(usuario);
   const toast = useToast();
 
-  const [items, setItems] = useState<Prerrequisito[]>(initialData);
+  const [planes, setPlanes] = useState<PlanEstudio[]>([]);
+  const [selectedPlanId, setSelectedPlanId] = useState<number | null>(null);
+  const [planAsignaturas, setPlanAsignaturas] = useState<PlanAsignatura[]>([]);
+  const [items, setItems] = useState<Correlativa[]>([]);
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<Prerrequisito | null>(null);
+  const [editing, setEditing] = useState<Correlativa | null>(null);
   const [form, setForm] = useState<PrerrequisitoForm>(emptyForm);
-  const [deleteTarget, setDeleteTarget] =
-    useState<Prerrequisito | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Correlativa | null>(null);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  // Cargar los planes de estudio disponibles.
+  useEffect(() => {
+    let active = true;
+
+    const cargarPlanes = async () => {
+      try {
+        const data = await planesEstudioService.getAll();
+
+        if (active) {
+          setPlanes(data);
+
+          if (data.length > 0) {
+            setSelectedPlanId(data[0].id);
+          }
+        }
+      } catch (error) {
+        console.error('Error al cargar los planes de estudio:', error);
+
+        if (active) {
+          setErrorMessage(
+            'No se pudieron cargar los planes de estudio. Verifique la conexión con el servidor.',
+          );
+        }
+      }
+    };
+
+    void cargarPlanes();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Cargar materias y correlativas del plan seleccionado.
+  useEffect(() => {
+    if (selectedPlanId === null) {
+      return;
+    }
+
+    let active = true;
+
+    const cargarDatos = async () => {
+      try {
+        const [materias, correlativas] = await Promise.all([
+          planAsignaturasService.getAll(selectedPlanId),
+          correlativasService.getAll(selectedPlanId),
+        ]);
+
+        if (active) {
+          setPlanAsignaturas(materias);
+          setItems(correlativas);
+          setErrorMessage('');
+        }
+      } catch (error) {
+        console.error('Error al cargar los prerrequisitos:', error);
+
+        if (active) {
+          setItems([]);
+          setPlanAsignaturas([]);
+          setErrorMessage(
+            'No se pudieron cargar las relaciones de prerrequisitos. Verifique que el backend esté funcionando y que haya iniciado sesión.',
+          );
+        }
+      }
+    };
+
+    void cargarDatos();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedPlanId]);
+
+  // Excluir espacios optativos que todavía no tienen una asignatura.
+  const materiasDisponibles = useMemo(
+    () => planAsignaturas.filter((item) => item.asignatura !== null),
+    [planAsignaturas],
+  );
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return items.filter((item) =>
-      [
-        item.asignaturaCodigo,
-        item.asignaturaNombre,
-        item.prerrequisitoCodigo,
-        item.prerrequisitoNombre,
-      ].some((value) => value.toLowerCase().includes(query)),
-    );
+    return items.filter((item) => {
+      const asignatura = item.plan_asignatura?.asignatura;
+      const requisito = item.requisito?.asignatura;
+
+      const valores = [
+        asignatura?.codigo ?? '',
+        asignatura?.nombre ?? '',
+        requisito?.codigo ?? '',
+        requisito?.nombre ?? '',
+      ];
+
+      return valores.some((value) =>
+        value.toLowerCase().includes(query),
+      );
+    });
   }, [items, search]);
 
   const openCreate = () => {
@@ -94,28 +162,32 @@ export function PrerrequisitosPage() {
     setModalOpen(true);
   };
 
-  const openEdit = (item: Prerrequisito) => {
+  const openEdit = (item: Correlativa) => {
     setEditing(item);
     setForm({
-      asignaturaCodigo: item.asignaturaCodigo,
-      prerrequisitoCodigo: item.prerrequisitoCodigo,
+      asignaturaId: String(item.plan_asignatura_id),
+      prerrequisitoId: String(item.requisito_plan_asignatura_id),
     });
     setModalOpen(true);
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    const asignaturaCodigo = form.asignaturaCodigo.trim().toUpperCase();
-    const prerrequisitoCodigo =
-      form.prerrequisitoCodigo.trim().toUpperCase();
-
-    if (!asignaturaCodigo || !prerrequisitoCodigo) {
-      toast.warning('Complete todos los campos obligatorios.');
+    if (selectedPlanId === null) {
+      toast.warning('Seleccione un plan de estudio.');
       return;
     }
 
-    if (asignaturaCodigo === prerrequisitoCodigo) {
+    const asignaturaId = Number(form.asignaturaId);
+    const prerrequisitoId = Number(form.prerrequisitoId);
+
+    if (!asignaturaId || !prerrequisitoId) {
+      toast.warning('Seleccione la asignatura y su prerrequisito.');
+      return;
+    }
+
+    if (asignaturaId === prerrequisitoId) {
       toast.warning(
         'Una asignatura no puede ser su propio prerrequisito.',
       );
@@ -125,8 +197,8 @@ export function PrerrequisitosPage() {
     const duplicate = items.some(
       (item) =>
         item.id !== editing?.id &&
-        item.asignaturaCodigo === asignaturaCodigo &&
-        item.prerrequisitoCodigo === prerrequisitoCodigo,
+        item.plan_asignatura_id === asignaturaId &&
+        item.requisito_plan_asignatura_id === prerrequisitoId,
     );
 
     if (duplicate) {
@@ -134,46 +206,57 @@ export function PrerrequisitosPage() {
       return;
     }
 
-    const newItem: Prerrequisito = {
-      id:
-        editing?.id ??
-        Math.max(0, ...items.map((item) => item.id)) + 1,
-      asignaturaCodigo,
-      asignaturaNombre:
-        editing?.asignaturaNombre ?? 'Asignatura de prueba',
-      prerrequisitoCodigo,
-      prerrequisitoNombre:
-        editing?.prerrequisitoNombre ?? 'Prerrequisito de prueba',
-    };
+    try {
+      const payload = {
+        plan_asignatura_id: asignaturaId,
+        requisito_plan_asignatura_id: prerrequisitoId,
+      };
 
-    if (editing) {
-      setItems((previous) =>
-        previous.map((item) =>
-          item.id === editing.id ? newItem : item,
-        ),
+      if (editing) {
+        await correlativasService.update(editing.id, payload);
+      } else {
+        await correlativasService.create(payload);
+      }
+
+      const actualizadas = await correlativasService.getAll(selectedPlanId);
+      setItems(actualizadas);
+
+      toast.success(
+        editing
+          ? 'Prerrequisito actualizado correctamente.'
+          : 'Prerrequisito agregado correctamente.',
       );
 
-      toast.success('Prerrequisito actualizado correctamente.');
-    } else {
-      setItems((previous) => [...previous, newItem]);
-
-      toast.success('Prerrequisito agregado correctamente.');
+      setModalOpen(false);
+      setEditing(null);
+      setForm(emptyForm);
+    } catch (error) {
+      console.error('Error al guardar el prerrequisito:', error);
+      toast.warning(
+        'No se pudo guardar el prerrequisito. Verifique los datos y sus permisos.',
+      );
     }
-
-    setModalOpen(false);
-    setEditing(null);
-    setForm(emptyForm);
   };
 
-  const handleDelete = () => {
-    if (!deleteTarget) return;
+  const handleDelete = async () => {
+    if (!deleteTarget || selectedPlanId === null) {
+      return;
+    }
 
-    setItems((previous) =>
-      previous.filter((item) => item.id !== deleteTarget.id),
-    );
+    try {
+      await correlativasService.remove(deleteTarget.id);
 
-    toast.success('Prerrequisito eliminado correctamente.');
-    setDeleteTarget(null);
+      const actualizadas = await correlativasService.getAll(selectedPlanId);
+      setItems(actualizadas);
+
+      toast.success('Prerrequisito eliminado correctamente.');
+      setDeleteTarget(null);
+    } catch (error) {
+      console.error('Error al eliminar el prerrequisito:', error);
+      toast.warning(
+        'No se pudo eliminar el prerrequisito. Verifique sus permisos.',
+      );
+    }
   };
 
   return (
@@ -196,6 +279,7 @@ export function PrerrequisitosPage() {
               type="button"
               className="btn btn--primary"
               onClick={openCreate}
+              disabled={selectedPlanId === null || materiasDisponibles.length < 2}
             >
               <Plus size={16} />
               <span>Nuevo Prerrequisito</span>
@@ -221,6 +305,26 @@ export function PrerrequisitosPage() {
                 onChange={(event) => setSearch(event.target.value)}
               />
             </div>
+
+            <select
+              className="form-control"
+              value={selectedPlanId ?? ''}
+              onChange={(event) => {
+                const value = event.target.value;
+                setSelectedPlanId(value ? Number(value) : null);
+                setSearch('');
+                setModalOpen(false);
+              }}
+              aria-label="Seleccionar plan de estudio"
+            >
+              <option value="">Seleccione un plan de estudio</option>
+
+              {planes.map((plan) => (
+                <option key={plan.id} value={plan.id}>
+                  Plan de estudio #{plan.id}
+                </option>
+              ))}
+            </select>
           </div>
 
           <span className="toolbar__meta">
@@ -228,7 +332,36 @@ export function PrerrequisitosPage() {
           </span>
         </div>
 
-        {filtered.length === 0 ? (
+        {errorMessage ? (
+          <div className="state-box">
+            <div className="state-box__icon">
+              <BookMarked size={24} />
+            </div>
+
+            <div className="state-box__title">
+              No se pudieron cargar los datos
+            </div>
+
+            <p className="state-box__desc">
+              {errorMessage}
+            </p>
+          </div>
+        ) : selectedPlanId === null ? (
+          <div className="state-box">
+            <div className="state-box__icon">
+              <BookMarked size={24} />
+            </div>
+
+            <div className="state-box__title">
+              No hay planes de estudio disponibles
+            </div>
+
+            <p className="state-box__desc">
+              Primero debe registrar un plan de estudio para administrar
+              sus prerrequisitos.
+            </p>
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="state-box">
             <div className="state-box__icon">
               <BookMarked size={24} />
@@ -239,7 +372,8 @@ export function PrerrequisitosPage() {
             </div>
 
             <p className="state-box__desc">
-              No hay relaciones que coincidan con la búsqueda.
+              No hay relaciones que coincidan con la búsqueda para este
+              plan de estudio.
             </p>
           </div>
         ) : (
@@ -264,20 +398,26 @@ export function PrerrequisitosPage() {
                   <tr key={item.id}>
                     <td>
                       <span className="code-chip">
-                        {item.asignaturaCodigo}
+                        {item.plan_asignatura?.asignatura?.codigo ?? '—'}
                       </span>
                     </td>
 
                     <td>
-                      <strong>{item.asignaturaNombre}</strong>
+                      <strong>
+                        {item.plan_asignatura?.asignatura?.nombre ??
+                          'Asignatura no disponible'}
+                      </strong>
                     </td>
 
                     <td>
                       <span className="code-chip">
-                        {item.prerrequisitoCodigo}
+                        {item.requisito?.asignatura?.codigo ?? '—'}
                       </span>
 
-                      <div>{item.prerrequisitoNombre}</div>
+                      <div>
+                        {item.requisito?.asignatura?.nombre ??
+                          'Asignatura no disponible'}
+                      </div>
                     </td>
 
                     {canWriteAcademic && (
@@ -323,13 +463,21 @@ export function PrerrequisitosPage() {
                 : 'Nuevo Prerrequisito'
             }
             subtitle="Indique la asignatura y la materia que debe aprobarse previamente."
-            onClose={() => setModalOpen(false)}
+            onClose={() => {
+              setModalOpen(false);
+              setEditing(null);
+              setForm(emptyForm);
+            }}
             footer={
               <>
                 <button
                   type="button"
                   className="btn btn--secondary"
-                  onClick={() => setModalOpen(false)}
+                  onClick={() => {
+                    setModalOpen(false);
+                    setEditing(null);
+                    setForm(emptyForm);
+                  }}
                 >
                   Cancelar
                 </button>
@@ -354,23 +502,29 @@ export function PrerrequisitosPage() {
                   className="form-label"
                   htmlFor="asignatura-codigo"
                 >
-                  Código de la asignatura
+                  Asignatura
                 </label>
 
-                <input
+                <select
                   id="asignatura-codigo"
-                  type="text"
                   className="form-control"
-                  placeholder="Ej.: INF202"
-                  value={form.asignaturaCodigo}
+                  value={form.asignaturaId}
                   onChange={(event) =>
-                    setForm({
-                      ...form,
-                      asignaturaCodigo: event.target.value,
-                    })
+                    setForm((previous) => ({
+                      ...previous,
+                      asignaturaId: event.target.value,
+                    }))
                   }
                   required
-                />
+                >
+                  <option value="">Seleccione la asignatura</option>
+
+                  {materiasDisponibles.map((materia) => (
+                    <option key={materia.id} value={materia.id}>
+                      {nombreAsignatura(materia)}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="form-group form-group--full">
@@ -378,23 +532,34 @@ export function PrerrequisitosPage() {
                   className="form-label"
                   htmlFor="prerrequisito-codigo"
                 >
-                  Código del prerrequisito
+                  Prerrequisito
                 </label>
 
-                <input
+                <select
                   id="prerrequisito-codigo"
-                  type="text"
                   className="form-control"
-                  placeholder="Ej.: INF101"
-                  value={form.prerrequisitoCodigo}
+                  value={form.prerrequisitoId}
                   onChange={(event) =>
-                    setForm({
-                      ...form,
-                      prerrequisitoCodigo: event.target.value,
-                    })
+                    setForm((previous) => ({
+                      ...previous,
+                      prerrequisitoId: event.target.value,
+                    }))
                   }
                   required
-                />
+                >
+                  <option value="">Seleccione el prerrequisito</option>
+
+                  {materiasDisponibles
+                    .filter(
+                      (materia) =>
+                        materia.id !== Number(form.asignaturaId),
+                    )
+                    .map((materia) => (
+                      <option key={materia.id} value={materia.id}>
+                        {nombreAsignatura(materia)}
+                      </option>
+                    ))}
+                </select>
 
                 <span className="form-hint">
                   La asignatura indicada debe aprobarse antes de cursar
@@ -407,7 +572,11 @@ export function PrerrequisitosPage() {
           <ConfirmDialog
             isOpen={Boolean(deleteTarget)}
             title="Confirmar eliminación"
-            message={`¿Está seguro de eliminar la relación entre ${deleteTarget?.asignaturaCodigo ?? ''} y ${deleteTarget?.prerrequisitoCodigo ?? ''}?`}
+            message={`¿Está seguro de eliminar la relación entre ${
+              deleteTarget?.plan_asignatura?.asignatura?.codigo ?? ''
+            } y ${
+              deleteTarget?.requisito?.asignatura?.codigo ?? ''
+            }?`}
             onConfirm={handleDelete}
             onCancel={() => setDeleteTarget(null)}
           />
