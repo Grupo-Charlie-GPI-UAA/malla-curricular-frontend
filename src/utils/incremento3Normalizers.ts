@@ -16,6 +16,7 @@ import type {
   MallaPrerrequisitoRef,
   MallaResumenKpis,
   MallaSemestreColumna,
+  PlanEstudio,
   SimularMallaResponse,
   TipoPlanAsignatura,
 } from '../types/models';
@@ -664,6 +665,10 @@ export function normalizeInformeMallaResponse(
         item.alumnos_cursando ?? asig?.alumnos_cursando,
         0,
       ),
+      alumnos_aprobados: asNumber(
+        item.alumnos_aprobados ?? asig?.alumnos_aprobados,
+        0,
+      ),
     };
   };
 
@@ -751,6 +756,12 @@ export function normalizeInformeMallaResponse(
         rawRes.alumnos_cursando ??
           rawRes.total_alumnos_cursando ??
           src.alumnos_cursando,
+        0,
+      ),
+      alumnos_aprobados: asNumber(
+        rawRes.alumnos_aprobados ??
+          rawRes.total_alumnos_aprobados ??
+          src.alumnos_aprobados,
         0,
       ),
     },
@@ -971,6 +982,7 @@ export function normalizeInformeResumenOfertaResponse(
       f.planes_vigentes,
       carreras.reduce((acc, c) => acc + c.planes_vigentes, 0),
     );
+    const cursando = asNumber(f.cursando ?? f.alumnos_cursando, 0);
 
     return {
       id: asNumber(f.facultad_id ?? f.id),
@@ -987,7 +999,11 @@ export function normalizeInformeResumenOfertaResponse(
           f.total_espacios_malla,
         0,
       ),
-      alumnos_cursando: asNumber(f.alumnos_cursando, 0),
+      alumnos_cursando: cursando,
+      inscriptos: asNumber(f.inscriptos ?? f.alumnos_inscriptos, 0),
+      cursando,
+      finalizados: asNumber(f.finalizados ?? f.alumnos_finalizados, 0),
+      inactivos: asNumber(f.inactivos ?? f.alumnos_inactivos, 0),
       carreras,
     };
   });
@@ -997,6 +1013,11 @@ export function normalizeInformeResumenOfertaResponse(
     : isRecord(src.resumen)
       ? src.resumen
       : {};
+
+  const totalCursando = asNumber(
+    rawRes.cursando ?? rawRes.alumnos_cursando ?? rawRes.total_alumnos_cursando,
+    facultades.reduce((acc, f) => acc + (f.cursando ?? f.alumnos_cursando ?? 0), 0),
+  );
 
   return {
     fecha_emision: fechaEmision,
@@ -1033,11 +1054,90 @@ export function normalizeInformeResumenOfertaResponse(
           0,
         ),
       ),
-      alumnos_cursando: asNumber(
-        rawRes.alumnos_cursando ?? rawRes.total_alumnos_cursando,
-        facultades.reduce((acc, f) => acc + (f.alumnos_cursando ?? 0), 0),
+      alumnos_cursando: totalCursando,
+      inscriptos: asNumber(
+        rawRes.inscriptos ?? rawRes.total_inscriptos ?? rawRes.alumnos_inscriptos,
+        facultades.reduce((acc, f) => acc + (f.inscriptos ?? 0), 0),
+      ),
+      cursando: totalCursando,
+      finalizados: asNumber(
+        rawRes.finalizados ?? rawRes.total_finalizados ?? rawRes.alumnos_finalizados,
+        facultades.reduce((acc, f) => acc + (f.finalizados ?? 0), 0),
+      ),
+      inactivos: asNumber(
+        rawRes.inactivos ?? rawRes.total_inactivos ?? rawRes.alumnos_inactivos,
+        facultades.reduce((acc, f) => acc + (f.inactivos ?? 0), 0),
       ),
     },
     facultades,
   };
+}
+
+export function normalizeMisPlanesResponse(raw: unknown): PlanEstudio[] {
+  const list = Array.isArray(raw)
+    ? raw
+    : isRecord(raw) && Array.isArray(raw.planes)
+      ? raw.planes
+      : isRecord(raw) && Array.isArray(raw.data)
+        ? raw.data
+        : isRecord(raw) && Array.isArray(raw.items)
+          ? raw.items
+          : [];
+
+  const map = new Map<number, PlanEstudio>();
+
+  for (const item of list) {
+    if (!isRecord(item)) continue;
+    const rawPlan = isRecord(item.plan_estudio) ? item.plan_estudio : item;
+    const id = asNumber(rawPlan.id ?? item.plan_estudio_id);
+    if (!id || map.has(id)) continue;
+
+    const rawCarrera = isRecord(rawPlan.carrera)
+      ? rawPlan.carrera
+      : isRecord(item.carrera)
+        ? item.carrera
+        : null;
+    const carreraId = asNumber(
+      rawPlan.carrera_id ?? rawCarrera?.id ?? item.carrera_id,
+      0,
+    );
+
+    const carrera = rawCarrera
+      ? {
+          id: asNumber(rawCarrera.id, carreraId),
+          codigo: asString(rawCarrera.codigo, 'CAR'),
+          nombre: asString(rawCarrera.nombre, `Carrera #${carreraId || id}`),
+          titulo_otorgado: asString(rawCarrera.titulo_otorgado, '—'),
+          duracion_semestres: asNumber(rawCarrera.duracion_semestres, 0),
+          activo: asBoolean(rawCarrera.activo, true),
+          facultad_id: asNumber(rawCarrera.facultad_id, 0),
+        }
+      : carreraId || item.carrera_nombre || item.carrera_codigo
+        ? {
+            id: carreraId || id,
+            codigo: asString(item.carrera_codigo, 'CAR'),
+            nombre: asString(
+              item.carrera_nombre,
+              `Carrera #${carreraId || id}`,
+            ),
+            titulo_otorgado: '—',
+            duracion_semestres: 0,
+            activo: true,
+            facultad_id: 0,
+          }
+        : undefined;
+
+    map.set(id, {
+      id,
+      codigo_resolucion: asString(rawPlan.codigo_resolucion, '—'),
+      anio_vigencia: asNumber(rawPlan.anio_vigencia, 0),
+      nombre_plan: asString(rawPlan.nombre_plan ?? rawPlan.nombre, `Plan #${id}`),
+      total_creditos: asNumber(rawPlan.total_creditos, 0),
+      vigente: asBoolean(rawPlan.vigente, true),
+      carrera_id: carrera?.id ?? carreraId,
+      carrera,
+    });
+  }
+
+  return Array.from(map.values());
 }

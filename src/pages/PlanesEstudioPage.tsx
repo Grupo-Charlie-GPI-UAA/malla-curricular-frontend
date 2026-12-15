@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
+import { StudentMetricsBadges } from '../components/StudentMetricsBadges';
 import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
@@ -352,6 +353,7 @@ export function PlanesEstudioPage() {
                   <th>Carrera</th>
                   <th>Año</th>
                   <th>Créditos</th>
+                  <th>Estudiantes</th>
                   <th>Estado</th>
                   {(canWriteAcademic ||
                     canSeeAsignaturas ||
@@ -384,6 +386,15 @@ export function PlanesEstudioPage() {
                     <td>{p.anio_vigencia}</td>
                     <td>
                       <strong>{p.total_creditos}</strong> cr.
+                    </td>
+                    <td>
+                      <StudentMetricsBadges
+                        inscriptos={p.inscriptos}
+                        cursando={p.cursando}
+                        alumnos_cursando={p.alumnos_cursando}
+                        finalizados={p.finalizados}
+                        inactivos={p.inactivos}
+                      />
                     </td>
                     <td>
                       <span

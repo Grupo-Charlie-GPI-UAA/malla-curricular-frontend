@@ -18,6 +18,7 @@ import { getErrorMessage } from '../services/api';
 import {
   carrerasService,
   informesService,
+  mallaDinamicaService,
   planesEstudioService,
 } from '../services/endpoints';
 import type {
@@ -30,6 +31,10 @@ import type {
 } from '../types/models';
 import { downloadCsvFile } from '../utils/csvExport';
 import { getPermissions } from '../utils/permissions';
+import {
+  ESTUDIANTE_SIN_PLAN_MSG,
+  extractCarrerasFromPlanes,
+} from '../utils/studentPlans';
 
 type ReportTab = 'malla' | 'avance' | 'oferta';
 
@@ -104,6 +109,7 @@ export function InformesPage() {
 
   // Filtros compartidos
   const [carreras, setCarreras] = useState<Carrera[]>([]);
+  const [misPlanes, setMisPlanes] = useState<PlanEstudio[]>([]);
   const [loadingInit, setLoadingInit] = useState(true);
   const [selectedCarreraId, setSelectedCarreraId] = useState('');
   const [planesLoaded, setPlanesLoaded] = useState<PlanesLoadedState | null>(
@@ -121,10 +127,43 @@ export function InformesPage() {
   );
 
   // Cargar carreras y planes inicialmente:
-  // - Si el usuario es ESTUDIANTE con plan_estudio_id, autoselecciona su Carrera y Plan de inmediato.
-  // - Para otros roles, autoselecciona la primera carrera con planes disponibles.
+  // - Para ESTUDIANTE: consulta exclusivamente /malla-dinamica/mis-planes (nunca las carreras de toda la universidad).
+  // - Para otros roles: autoselecciona la primera carrera con planes disponibles.
   useEffect(() => {
     let mounted = true;
+
+    if (permissions.isEstudiante) {
+      mallaDinamicaService
+        .getMisPlanes(usuario?.plan_estudio ?? null)
+        .then((studentPlanes) => {
+          if (!mounted) return;
+          setMisPlanes(studentPlanes);
+          const studentCarreras = extractCarrerasFromPlanes(studentPlanes);
+          setCarreras(studentCarreras);
+
+          if (studentPlanes.length > 0) {
+            const preferredFromProfile = usuario?.plan_estudio_id
+              ? studentPlanes.find((p) => p.id === usuario.plan_estudio_id)
+              : undefined;
+            const chosen = preferredFromProfile ?? studentPlanes[0];
+            setSelectedCarreraId(
+              String(chosen.carrera?.id ?? chosen.carrera_id),
+            );
+            setSelectedPlanId(String(chosen.id));
+          } else {
+            setSelectedCarreraId('');
+            setSelectedPlanId('');
+          }
+        })
+        .finally(() => {
+          if (mounted) setLoadingInit(false);
+        });
+
+      return () => {
+        mounted = false;
+      };
+    }
+
     Promise.allSettled([
       carrerasService.getAll(),
       planesEstudioService.getAll(),
@@ -137,24 +176,6 @@ export function InformesPage() {
         const allPlanesData =
           allPlanesRes.status === 'fulfilled' ? allPlanesRes.value : [];
 
-        // Respaldo si el catálogo general no estuvo accesible para el estudiante
-        if (
-          carrerasData.length === 0 &&
-          permissions.isEstudiante &&
-          usuario?.plan_estudio_id
-        ) {
-          if (usuario.plan_estudio?.carrera) {
-            setCarreras([usuario.plan_estudio.carrera]);
-            setSelectedCarreraId(String(usuario.plan_estudio.carrera.id));
-            setPlanesLoaded({
-              carreraId: String(usuario.plan_estudio.carrera.id),
-              data: [usuario.plan_estudio],
-            });
-          }
-          setSelectedPlanId(String(usuario.plan_estudio_id));
-          return;
-        }
-
         if (carrerasRes.status === 'rejected' && carrerasData.length === 0) {
           toast.error(
             getErrorMessage(
@@ -166,35 +187,6 @@ export function InformesPage() {
         }
 
         setCarreras(carrerasData);
-
-        if (permissions.isEstudiante && usuario?.plan_estudio_id) {
-          const studentPlan = allPlanesData.find(
-            (p) => p.id === usuario.plan_estudio_id,
-          );
-          if (studentPlan) {
-            const planesCarrera = allPlanesData.filter(
-              (p) => p.carrera_id === studentPlan.carrera_id,
-            );
-            setSelectedCarreraId(String(studentPlan.carrera_id));
-            if (planesCarrera.length > 0) {
-              setPlanesLoaded({
-                carreraId: String(studentPlan.carrera_id),
-                data: planesCarrera,
-              });
-              setSelectedPlanId(String(studentPlan.id));
-            }
-            return;
-          }
-          if (usuario.plan_estudio?.carrera_id) {
-            setSelectedCarreraId(String(usuario.plan_estudio.carrera_id));
-            setPlanesLoaded({
-              carreraId: String(usuario.plan_estudio.carrera_id),
-              data: [usuario.plan_estudio],
-            });
-          }
-          setSelectedPlanId(String(usuario.plan_estudio_id));
-          return;
-        }
 
         if (carrerasData.length > 0) {
           const firstWithPlan =
@@ -230,8 +222,9 @@ export function InformesPage() {
     usuario?.plan_estudio_id,
   ]);
 
-  // Cargar planes al cambiar carrera manualmente
+  // Cargar planes al cambiar carrera manualmente (solo para roles no-ESTUDIANTE)
   useEffect(() => {
+    if (permissions.isEstudiante) return;
     if (!selectedCarreraId) return;
     if (planesLoaded?.carreraId === selectedCarreraId) return;
 
@@ -260,15 +253,26 @@ export function InformesPage() {
     return () => {
       mounted = false;
     };
-  }, [planesLoaded?.carreraId, selectedCarreraId, toast]);
+  }, [permissions.isEstudiante, planesLoaded?.carreraId, selectedCarreraId, toast]);
 
-  const planes = useMemo(
-    () =>
-      planesLoaded?.carreraId === selectedCarreraId ? planesLoaded.data : [],
-    [planesLoaded, selectedCarreraId],
-  );
-  const loadingPlanes =
-    Boolean(selectedCarreraId) && planesLoaded?.carreraId !== selectedCarreraId;
+  const planes = useMemo(() => {
+    if (permissions.isEstudiante) {
+      if (!selectedCarreraId) return misPlanes;
+      return misPlanes.filter(
+        (p) => String(p.carrera?.id ?? p.carrera_id) === selectedCarreraId,
+      );
+    }
+    return planesLoaded?.carreraId === selectedCarreraId ? planesLoaded.data : [];
+  }, [misPlanes, permissions.isEstudiante, planesLoaded, selectedCarreraId]);
+
+  const loadingPlanes = permissions.isEstudiante
+    ? loadingInit
+    : Boolean(selectedCarreraId) && planesLoaded?.carreraId !== selectedCarreraId;
+
+  const studentHasNoPlan =
+    permissions.isEstudiante && !loadingInit && misPlanes.length === 0;
+  const studentHasSinglePlan =
+    permissions.isEstudiante && !loadingInit && misPlanes.length === 1;
 
   const effectiveUsuarioId = useMemo(() => {
     if (permissions.isEstudiante) return '';
@@ -462,6 +466,7 @@ export function InformesPage() {
         'Créd. Presenciales',
         'Créd. Práctica',
         'Alumnos Cursando',
+        'Alumnos Aprobados',
         'Prerrequisitos',
         'Créditos Mínimos',
       ];
@@ -476,6 +481,7 @@ export function InformesPage() {
           m.horas_teoricas,
           m.horas_practicas,
           m.alumnos_cursando ?? 0,
+          m.alumnos_aprobados ?? 0,
           m.prerrequisitos.length > 0 ? m.prerrequisitos.join(' | ') : 'Ninguno',
           m.creditos_minimos ?? '—',
         ]),
@@ -530,7 +536,10 @@ export function InformesPage() {
         'Planes Totales',
         'Planes Vigentes',
         'Materias en Planes',
-        'Alumnos Cursando',
+        'Inscriptos',
+        'Cursando',
+        'Finalizados',
+        'Inactivos',
       ];
       const rows = informeOferta.facultades.map((f) => [
         f.codigo,
@@ -541,7 +550,10 @@ export function InformesPage() {
         f.total_planes,
         f.planes_vigentes,
         f.total_asignaturas_plan,
-        f.alumnos_cursando ?? 0,
+        f.inscriptos ?? 0,
+        f.cursando ?? f.alumnos_cursando ?? 0,
+        f.finalizados ?? 0,
+        f.inactivos ?? 0,
       ]);
       downloadCsvFile(`informe-oferta-academica-uaa-${stamp}.csv`, headers, rows);
       toast.success('Archivo CSV de Oferta Académica UAA descargado.');
@@ -654,64 +666,112 @@ export function InformesPage() {
       </div>
 
       {/* Filtros contextuales según la pestaña (no-print) */}
-      {activeTab !== 'oferta' && (
+      {activeTab !== 'oferta' && !studentHasNoPlan && (
         <section
           className="card selector-panel no-print"
           aria-label="Filtros del informe"
         >
-          <div className="form-group">
-            <label htmlFor="inf-carrera" className="form-label">
-              Carrera
-            </label>
-            <select
-              id="inf-carrera"
-              className="form-control"
-              value={selectedCarreraId}
-              onChange={(e) => {
-                setSelectedCarreraId(e.target.value);
-                setSelectedPlanId('');
-              }}
-              disabled={loadingInit || carreras.length === 0}
-            >
-              {carreras.length === 0 ? (
-                <option value="">Sin carreras disponibles</option>
-              ) : (
-                carreras.map((c) => (
-                  <option key={c.id} value={String(c.id)}>
-                    {c.codigo} — {c.nombre}
-                  </option>
-                ))
-              )}
-            </select>
-          </div>
+          {studentHasSinglePlan ||
+          (permissions.isEstudiante && !loadingInit && carreras.length === 1) ? (
+            <div className="form-group">
+              <span className="form-label">Carrera asignada</span>
+              <div className="malla-student-readonly">
+                <GraduationCap size={16} />
+                <span>
+                  {selectedCarrera ? (
+                    <>
+                      <strong>{selectedCarrera.codigo}</strong> —{' '}
+                      {selectedCarrera.nombre}
+                    </>
+                  ) : (
+                    'Carrera asignada'
+                  )}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="form-group">
+              <label htmlFor="inf-carrera" className="form-label">
+                Carrera
+              </label>
+              <select
+                id="inf-carrera"
+                className="form-control"
+                value={selectedCarreraId}
+                onChange={(e) => {
+                  const nextCarreraId = e.target.value;
+                  setSelectedCarreraId(nextCarreraId);
+                  if (permissions.isEstudiante) {
+                    const nextPlans = misPlanes.filter(
+                      (p) =>
+                        String(p.carrera?.id ?? p.carrera_id) === nextCarreraId,
+                    );
+                    setSelectedPlanId(nextPlans[0] ? String(nextPlans[0].id) : '');
+                  } else {
+                    setSelectedPlanId('');
+                  }
+                }}
+                disabled={loadingInit || carreras.length === 0}
+              >
+                {carreras.length === 0 ? (
+                  <option value="">Sin carreras disponibles</option>
+                ) : (
+                  carreras.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.codigo} — {c.nombre}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+          )}
 
-          <div className="form-group">
-            <label htmlFor="inf-plan" className="form-label">
-              Plan de Estudio
-            </label>
-            <select
-              id="inf-plan"
-              className="form-control"
-              value={selectedPlanId}
-              onChange={(e) => setSelectedPlanId(e.target.value)}
-              disabled={loadingPlanes || planes.length === 0}
-            >
-              {planes.length === 0 ? (
-                <option value="">
-                  {loadingPlanes
-                    ? 'Cargando planes...'
-                    : 'Sin planes disponibles'}
-                </option>
-              ) : (
-                planes.map((p) => (
-                  <option key={p.id} value={String(p.id)}>
-                    {p.nombre_plan} ({p.codigo_resolucion})
-                    {p.vigente ? ' · Vigente' : ''}
+          {studentHasSinglePlan ? (
+            <div className="form-group">
+              <span className="form-label">Plan de Estudio asignado</span>
+              <div className="malla-student-readonly">
+                <FileSpreadsheet size={16} />
+                <span>
+                  {selectedPlan ? (
+                    <>
+                      <strong>{selectedPlan.nombre_plan}</strong> (
+                      {selectedPlan.codigo_resolucion})
+                    </>
+                  ) : (
+                    'Plan de estudio asignado'
+                  )}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="form-group">
+              <label htmlFor="inf-plan" className="form-label">
+                Plan de Estudio
+              </label>
+              <select
+                id="inf-plan"
+                className="form-control"
+                value={selectedPlanId}
+                onChange={(e) => setSelectedPlanId(e.target.value)}
+                disabled={loadingPlanes || planes.length === 0}
+              >
+                {planes.length === 0 ? (
+                  <option value="">
+                    {loadingPlanes
+                      ? 'Cargando planes...'
+                      : 'Sin planes disponibles'}
                   </option>
-                ))
-              )}
-            </select>
-          </div>
+                ) : (
+                  planes.map((p) => (
+                    <option key={p.id} value={String(p.id)}>
+                      {p.nombre_plan} ({p.codigo_resolucion})
+                      {p.vigente ? ' · Vigente' : ''}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+          )}
 
           {activeTab === 'avance' &&
             (!permissions.isEstudiante ? (
@@ -772,6 +832,18 @@ export function InformesPage() {
             <p className="state-box__desc">
               Consultando registros académicos institucionales de la UAA.
             </p>
+          </div>
+        </div>
+      ) : studentHasNoPlan && activeTab !== 'oferta' ? (
+        <div className="card">
+          <div className="state-box">
+            <div className="state-box__icon">
+              <AlertTriangle size={24} />
+            </div>
+            <div className="state-box__title">
+              Sin carrera o plan de estudio asignado
+            </div>
+            <p className="state-box__desc">{ESTUDIANTE_SIN_PLAN_MSG}</p>
           </div>
         </div>
       ) : !hasPrintableData ? (
@@ -934,6 +1006,7 @@ export function InformesPage() {
                       <th>Créditos</th>
                       <th>Pres. / Práct.</th>
                       <th>Cursando</th>
+                      <th>Aprobados</th>
                       <th>Prerrequisitos Directos</th>
                       <th>Créd. Mín.</th>
                     </tr>
@@ -942,6 +1015,7 @@ export function InformesPage() {
                     {informeMalla.semestres.flatMap((sem) =>
                       sem.materias.map((m) => {
                         const cursando = m.alumnos_cursando ?? 0;
+                        const aprobados = m.alumnos_aprobados ?? 0;
                         return (
                           <tr
                             key={`${sem.numero_semestre}-${m.plan_asignatura_id}-${m.codigo}`}
@@ -979,6 +1053,17 @@ export function InformesPage() {
                                 }`}
                               >
                                 {cursando}
+                              </span>
+                            </td>
+                            <td>
+                              <span
+                                className={`badge ${
+                                  aprobados > 0
+                                    ? 'badge--success'
+                                    : 'badge--neutral'
+                                }`}
+                              >
+                                {aprobados}
                               </span>
                             </td>
                             <td>
@@ -1174,8 +1259,24 @@ export function InformesPage() {
                   </strong>
                 </div>
                 <div className="report-kpi">
-                  <span>Alumnos cursando</span>
-                  <strong>{informeOferta.resumen.alumnos_cursando ?? 0}</strong>
+                  <span>Inscriptos</span>
+                  <strong>{informeOferta.resumen.inscriptos ?? 0}</strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Cursando</span>
+                  <strong>
+                    {informeOferta.resumen.cursando ??
+                      informeOferta.resumen.alumnos_cursando ??
+                      0}
+                  </strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Finalizados</span>
+                  <strong>{informeOferta.resumen.finalizados ?? 0}</strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Inactivos</span>
+                  <strong>{informeOferta.resumen.inactivos ?? 0}</strong>
                 </div>
               </div>
 
@@ -1189,12 +1290,18 @@ export function InformesPage() {
                       <th>Carreras Activas / Total</th>
                       <th>Planes Vigentes / Total</th>
                       <th>Materias en Planes</th>
-                      <th>Alumnos cursando</th>
+                      <th>Inscriptos</th>
+                      <th>Cursando</th>
+                      <th>Finalizados</th>
+                      <th>Inactivos</th>
                     </tr>
                   </thead>
                   <tbody>
                     {informeOferta.facultades.map((fac) => {
-                      const cursando = fac.alumnos_cursando ?? 0;
+                      const inscriptos = fac.inscriptos ?? 0;
+                      const cursando = fac.cursando ?? fac.alumnos_cursando ?? 0;
+                      const finalizados = fac.finalizados ?? 0;
+                      const inactivos = fac.inactivos ?? 0;
                       return (
                         <tr key={fac.id}>
                           <td>
@@ -1237,16 +1344,76 @@ export function InformesPage() {
                           <td>
                             <span
                               className={`badge ${
+                                inscriptos > 0
+                                  ? 'badge--primary'
+                                  : 'badge--neutral'
+                              }`}
+                            >
+                              {inscriptos}
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
                                 cursando > 0 ? 'badge--info' : 'badge--neutral'
                               }`}
                             >
                               {cursando}
                             </span>
                           </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                finalizados > 0
+                                  ? 'badge--success'
+                                  : 'badge--neutral'
+                              }`}
+                            >
+                              {finalizados}
+                            </span>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                inactivos > 0
+                                  ? 'badge--warning'
+                                  : 'badge--neutral'
+                              }`}
+                            >
+                              {inactivos}
+                            </span>
+                          </td>
                         </tr>
                       );
                     })}
                   </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={3}>Totales Institucionales</td>
+                      <td>
+                        {informeOferta.resumen.carreras_activas} /{' '}
+                        {informeOferta.resumen.total_carreras}
+                      </td>
+                      <td>
+                        {informeOferta.resumen.planes_vigentes} /{' '}
+                        {informeOferta.resumen.total_planes}
+                      </td>
+                      <td>
+                        {informeOferta.facultades.reduce(
+                          (acc, f) => acc + f.total_asignaturas_plan,
+                          0,
+                        )}
+                      </td>
+                      <td>{informeOferta.resumen.inscriptos ?? 0}</td>
+                      <td>
+                        {informeOferta.resumen.cursando ??
+                          informeOferta.resumen.alumnos_cursando ??
+                          0}
+                      </td>
+                      <td>{informeOferta.resumen.finalizados ?? 0}</td>
+                      <td>{informeOferta.resumen.inactivos ?? 0}</td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             </div>

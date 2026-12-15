@@ -8,9 +8,11 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  FileSpreadsheet,
   Filter,
   FlaskConical,
   GitBranch,
+  GraduationCap,
   Info,
   Lock,
   RefreshCw,
@@ -40,6 +42,10 @@ import type {
   PlanEstudio,
 } from '../types/models';
 import { getPermissions } from '../utils/permissions';
+import {
+  ESTUDIANTE_SIN_PLAN_MSG,
+  extractCarrerasFromPlanes,
+} from '../utils/studentPlans';
 
 type EstadoFiltroRapido =
   | 'TODOS'
@@ -164,6 +170,7 @@ export function MallaDinamicaPage() {
 
   // Selectores en cascada
   const [carreras, setCarreras] = useState<Carrera[]>([]);
+  const [misPlanes, setMisPlanes] = useState<PlanEstudio[]>([]);
   const [loadingInit, setLoadingInit] = useState(true);
   const [selectedCarreraId, setSelectedCarreraId] = useState('');
   const [planesLoaded, setPlanesLoaded] = useState<PlanesLoadedState | null>(
@@ -196,10 +203,51 @@ export function MallaDinamicaPage() {
     permissions.canSimulateMalla && simulationMode;
 
   // 1) Cargar carreras y planes inicialmente:
-  // - Si viene ?planId= o el ESTUDIANTE tiene plan_estudio_id, autoselecciona su Carrera y Plan.
-  // - Para DOCENTE (u otros roles), autoselecciona la primera carrera con planes disponibles.
+  // - Para ESTUDIANTE: consulta exclusivamente /malla-dinamica/mis-planes (nunca el catálogo completo).
+  // - Para otros roles: carga carreras y planes, autoseleccionando ?planId= o la primera carrera con planes.
   useEffect(() => {
     let mounted = true;
+
+    if (permissions.isEstudiante) {
+      mallaDinamicaService
+        .getMisPlanes(usuario?.plan_estudio ?? null)
+        .then((studentPlanes) => {
+          if (!mounted) return;
+          setMisPlanes(studentPlanes);
+          const studentCarreras = extractCarrerasFromPlanes(studentPlanes);
+          setCarreras(studentCarreras);
+
+          if (studentPlanes.length > 0) {
+            const preferredFromUrl = pendingPlanIdRef.current
+              ? studentPlanes.find(
+                  (p) => String(p.id) === pendingPlanIdRef.current,
+                )
+              : undefined;
+            const preferredFromProfile = usuario?.plan_estudio_id
+              ? studentPlanes.find((p) => p.id === usuario.plan_estudio_id)
+              : undefined;
+            const chosen =
+              preferredFromUrl ?? preferredFromProfile ?? studentPlanes[0];
+            const chosenCarreraId = String(
+              chosen.carrera?.id ?? chosen.carrera_id,
+            );
+            setSelectedCarreraId(chosenCarreraId);
+            setSelectedPlanId(String(chosen.id));
+          } else {
+            setSelectedCarreraId('');
+            setSelectedPlanId('');
+          }
+          pendingPlanIdRef.current = null;
+        })
+        .finally(() => {
+          if (mounted) setLoadingInit(false);
+        });
+
+      return () => {
+        mounted = false;
+      };
+    }
+
     Promise.allSettled([
       carrerasService.getAll(),
       planesEstudioService.getAll(),
@@ -211,25 +259,6 @@ export function MallaDinamicaPage() {
           carrerasRes.status === 'fulfilled' ? carrerasRes.value : [];
         const allPlanesData =
           allPlanesRes.status === 'fulfilled' ? allPlanesRes.value : [];
-
-        // Si el perfil del estudiante trae su plan/carrera y el catálogo no estuvo accesible, usarlo como respaldo
-        if (
-          carrerasData.length === 0 &&
-          permissions.isEstudiante &&
-          usuario?.plan_estudio_id
-        ) {
-          if (usuario.plan_estudio?.carrera) {
-            setCarreras([usuario.plan_estudio.carrera]);
-            setSelectedCarreraId(String(usuario.plan_estudio.carrera.id));
-            setPlanesLoaded({
-              carreraId: String(usuario.plan_estudio.carrera.id),
-              data: [usuario.plan_estudio],
-            });
-          }
-          setSelectedPlanId(String(usuario.plan_estudio_id));
-          pendingPlanIdRef.current = null;
-          return;
-        }
 
         if (carrerasRes.status === 'rejected' && carrerasData.length === 0) {
           toast.error(
@@ -261,9 +290,6 @@ export function MallaDinamicaPage() {
               pendingPlanIdRef.current = null;
             }
             return;
-          }
-          if (permissions.isEstudiante && usuario?.plan_estudio_id) {
-            setSelectedPlanId(String(usuario.plan_estudio_id));
           }
           pendingPlanIdRef.current = null;
         }
@@ -302,8 +328,9 @@ export function MallaDinamicaPage() {
     usuario?.plan_estudio_id,
   ]);
 
-  // 2) Cargar planes al cambiar carrera manualmente
+  // 2) Cargar planes al cambiar carrera manualmente (solo para roles no-ESTUDIANTE)
   useEffect(() => {
+    if (permissions.isEstudiante) return;
     if (!selectedCarreraId) return;
     if (planesLoaded?.carreraId === selectedCarreraId) return;
 
@@ -336,15 +363,26 @@ export function MallaDinamicaPage() {
     return () => {
       mounted = false;
     };
-  }, [planesLoaded?.carreraId, selectedCarreraId, toast]);
+  }, [permissions.isEstudiante, planesLoaded?.carreraId, selectedCarreraId, toast]);
 
-  const planes = useMemo(
-    () =>
-      planesLoaded?.carreraId === selectedCarreraId ? planesLoaded.data : [],
-    [planesLoaded, selectedCarreraId],
-  );
-  const loadingPlanes =
-    Boolean(selectedCarreraId) && planesLoaded?.carreraId !== selectedCarreraId;
+  const planes = useMemo(() => {
+    if (permissions.isEstudiante) {
+      if (!selectedCarreraId) return misPlanes;
+      return misPlanes.filter(
+        (p) => String(p.carrera?.id ?? p.carrera_id) === selectedCarreraId,
+      );
+    }
+    return planesLoaded?.carreraId === selectedCarreraId ? planesLoaded.data : [];
+  }, [misPlanes, permissions.isEstudiante, planesLoaded, selectedCarreraId]);
+
+  const loadingPlanes = permissions.isEstudiante
+    ? loadingInit
+    : Boolean(selectedCarreraId) && planesLoaded?.carreraId !== selectedCarreraId;
+
+  const studentHasNoPlan =
+    permissions.isEstudiante && !loadingInit && misPlanes.length === 0;
+  const studentHasSinglePlan =
+    permissions.isEstudiante && !loadingInit && misPlanes.length === 1;
 
   const effectiveUsuarioId = useMemo(() => {
     if (!permissions.canSelectStudentInMalla) return '';
@@ -691,98 +729,148 @@ export function MallaDinamicaPage() {
       </div>
 
       {/* Selectores en cascada */}
-      <section className="card selector-panel" aria-label="Filtros de malla">
-        <div className="form-group">
-          <label htmlFor="malla-carrera" className="form-label">
-            Carrera
-          </label>
-          <select
-            id="malla-carrera"
-            className="form-control"
-            value={selectedCarreraId}
-            onChange={(e) => {
-              setSelectedCarreraId(e.target.value);
-              setSelectedPlanId('');
-            }}
-            disabled={loadingInit || carreras.length === 0}
-          >
-            {carreras.length === 0 ? (
-              <option value="">Sin carreras disponibles</option>
-            ) : (
-              carreras.map((c) => (
-                <option key={c.id} value={String(c.id)}>
-                  {c.codigo} — {c.nombre}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
-
-        <div className="form-group">
-          <label htmlFor="malla-plan" className="form-label">
-            Plan de Estudio
-          </label>
-          <select
-            id="malla-plan"
-            className="form-control"
-            value={selectedPlanId}
-            onChange={(e) => setSelectedPlanId(e.target.value)}
-            disabled={loadingPlanes || planes.length === 0}
-          >
-            {planes.length === 0 ? (
-              <option value="">
-                {loadingPlanes
-                  ? 'Cargando planes...'
-                  : 'Sin planes para esta carrera'}
-              </option>
-            ) : (
-              planes.map((p) => (
-                <option key={p.id} value={String(p.id)}>
-                  {p.nombre_plan} ({p.codigo_resolucion})
-                  {p.vigente ? ' · Vigente' : ''}
-                </option>
-              ))
-            )}
-          </select>
-        </div>
-
-        {permissions.canSelectStudentInMalla ? (
-          <div className="form-group">
-            <label htmlFor="malla-estudiante" className="form-label">
-              Estudiante
-            </label>
-            <select
-              id="malla-estudiante"
-              className="form-control"
-              value={effectiveUsuarioId}
-              onChange={(e) => setSelectedUsuarioId(e.target.value)}
-              disabled={loadingEstudiantes}
-            >
-              <option value="">
-                {loadingEstudiantes
-                  ? 'Cargando estudiantes...'
-                  : 'Sin estudiante (estructura base del plan)'}
-              </option>
-              {estudiantes.map((est) => (
-                <option key={est.id} value={String(est.id)}>
-                  {est.nombre_completo} (CI: {est.ci})
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : permissions.isEstudiante ? (
-          <div className="form-group">
-            <span className="form-label">Estudiante consultado</span>
-            <div className="malla-student-readonly">
-              <UserCheck size={16} />
-              <span>
-                <strong>{usuario?.nombre_completo}</strong> · CI{' '}
-                {usuario?.ci ?? '—'}
-              </span>
+      {!studentHasNoPlan && (
+        <section className="card selector-panel" aria-label="Filtros de malla">
+          {studentHasSinglePlan ||
+          (permissions.isEstudiante && !loadingInit && carreras.length === 1) ? (
+            <div className="form-group">
+              <span className="form-label">Carrera asignada</span>
+              <div className="malla-student-readonly">
+                <GraduationCap size={16} />
+                <span>
+                  {selectedCarrera ? (
+                    <>
+                      <strong>{selectedCarrera.codigo}</strong> —{' '}
+                      {selectedCarrera.nombre}
+                    </>
+                  ) : (
+                    'Carrera asignada'
+                  )}
+                </span>
+              </div>
             </div>
-          </div>
-        ) : null}
-      </section>
+          ) : (
+            <div className="form-group">
+              <label htmlFor="malla-carrera" className="form-label">
+                Carrera
+              </label>
+              <select
+                id="malla-carrera"
+                className="form-control"
+                value={selectedCarreraId}
+                onChange={(e) => {
+                  const nextCarreraId = e.target.value;
+                  setSelectedCarreraId(nextCarreraId);
+                  if (permissions.isEstudiante) {
+                    const nextPlans = misPlanes.filter(
+                      (p) =>
+                        String(p.carrera?.id ?? p.carrera_id) === nextCarreraId,
+                    );
+                    setSelectedPlanId(nextPlans[0] ? String(nextPlans[0].id) : '');
+                  } else {
+                    setSelectedPlanId('');
+                  }
+                }}
+                disabled={loadingInit || carreras.length === 0}
+              >
+                {carreras.length === 0 ? (
+                  <option value="">Sin carreras disponibles</option>
+                ) : (
+                  carreras.map((c) => (
+                    <option key={c.id} value={String(c.id)}>
+                      {c.codigo} — {c.nombre}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+          )}
+
+          {studentHasSinglePlan ? (
+            <div className="form-group">
+              <span className="form-label">Plan de Estudio asignado</span>
+              <div className="malla-student-readonly">
+                <FileSpreadsheet size={16} />
+                <span>
+                  {selectedPlan ? (
+                    <>
+                      <strong>{selectedPlan.nombre_plan}</strong> (
+                      {selectedPlan.codigo_resolucion})
+                    </>
+                  ) : (
+                    'Plan de estudio asignado'
+                  )}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="form-group">
+              <label htmlFor="malla-plan" className="form-label">
+                Plan de Estudio
+              </label>
+              <select
+                id="malla-plan"
+                className="form-control"
+                value={selectedPlanId}
+                onChange={(e) => setSelectedPlanId(e.target.value)}
+                disabled={loadingPlanes || planes.length === 0}
+              >
+                {planes.length === 0 ? (
+                  <option value="">
+                    {loadingPlanes
+                      ? 'Cargando planes...'
+                      : 'Sin planes para esta carrera'}
+                  </option>
+                ) : (
+                  planes.map((p) => (
+                    <option key={p.id} value={String(p.id)}>
+                      {p.nombre_plan} ({p.codigo_resolucion})
+                      {p.vigente ? ' · Vigente' : ''}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+          )}
+
+          {permissions.canSelectStudentInMalla ? (
+            <div className="form-group">
+              <label htmlFor="malla-estudiante" className="form-label">
+                Estudiante
+              </label>
+              <select
+                id="malla-estudiante"
+                className="form-control"
+                value={effectiveUsuarioId}
+                onChange={(e) => setSelectedUsuarioId(e.target.value)}
+                disabled={loadingEstudiantes}
+              >
+                <option value="">
+                  {loadingEstudiantes
+                    ? 'Cargando estudiantes...'
+                    : 'Sin estudiante (estructura base del plan)'}
+                </option>
+                {estudiantes.map((est) => (
+                  <option key={est.id} value={String(est.id)}>
+                    {est.nombre_completo} (CI: {est.ci})
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : permissions.isEstudiante ? (
+            <div className="form-group">
+              <span className="form-label">Estudiante consultado</span>
+              <div className="malla-student-readonly">
+                <UserCheck size={16} />
+                <span>
+                  <strong>{usuario?.nombre_completo}</strong> · CI{' '}
+                  {usuario?.ci ?? '—'}
+                </span>
+              </div>
+            </div>
+          ) : null}
+        </section>
+      )}
 
       {/* Banner de Modo Simulación */}
       {effectiveSimulationMode && (
@@ -1287,6 +1375,18 @@ export function MallaDinamicaPage() {
               Evaluando estructura semestral, correlativas, créditos mínimos e
               historial académico.
             </p>
+          </div>
+        </div>
+      ) : studentHasNoPlan ? (
+        <div className="card">
+          <div className="state-box">
+            <div className="state-box__icon">
+              <AlertTriangle size={24} />
+            </div>
+            <div className="state-box__title">
+              Sin carrera o plan de estudio asignado
+            </div>
+            <p className="state-box__desc">{ESTUDIANTE_SIN_PLAN_MSG}</p>
           </div>
         </div>
       ) : !activeMalla || activeMalla.semestres.length === 0 ? (

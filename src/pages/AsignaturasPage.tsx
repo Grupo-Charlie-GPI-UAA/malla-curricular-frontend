@@ -292,6 +292,7 @@ export function AsignaturasPage() {
                   <th>Créd. Práctica</th>
                   <th>Total Créditos</th>
                   <th>Cursando</th>
+                  <th>Aprobados</th>
                   <th>Estado</th>
                   {canWriteAcademic && (
                     <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
@@ -301,6 +302,7 @@ export function AsignaturasPage() {
               <tbody>
                 {filtered.map((a) => {
                   const cursando = a.alumnos_cursando ?? 0;
+                  const aprobados = a.alumnos_aprobados ?? 0;
                   return (
                     <tr key={a.id}>
                       <td>
@@ -324,6 +326,16 @@ export function AsignaturasPage() {
                           title={`${cursando} alumno(s) cursando actualmente esta asignatura`}
                         >
                           {cursando}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            aprobados > 0 ? 'badge--success' : 'badge--neutral'
+                          }`}
+                          title={`${aprobados} alumno(s) aprobaron esta asignatura`}
+                        >
+                          {aprobados}
                         </span>
                       </td>
                       <td>

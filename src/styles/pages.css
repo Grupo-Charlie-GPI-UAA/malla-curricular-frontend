@@ -2465,6 +2465,29 @@
 }
 
 /* =========================================================
+   Desglose de Estudiantes (Módulo 2) & Totales de Informes
+   ========================================================= */
+.student-metrics-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 195px;
+}
+
+.student-metrics-grid .badge {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  gap: 4px;
+}
+
+.report-table tfoot td {
+  background-color: var(--bg-subtle);
+  border-top: 2px solid var(--border-strong);
+  font-weight: 700;
+  color: var(--ink-strong);
+}
+
+/* =========================================================
    Estilos Profesionales de Impresión / Exportación a PDF
    ========================================================= */
 @media print {

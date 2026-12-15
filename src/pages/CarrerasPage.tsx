@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
+import { StudentMetricsBadges } from '../components/StudentMetricsBadges';
 import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
@@ -325,6 +326,7 @@ export function CarrerasPage() {
                   <th>Título Otorgado</th>
                   <th>Facultad</th>
                   <th>Duración</th>
+                  <th>Estudiantes</th>
                   <th>Estado</th>
                   <th style={{ width: 210, textAlign: 'right' }}>Acciones</th>
                 </tr>
@@ -353,6 +355,15 @@ export function CarrerasPage() {
                       </span>
                     </td>
                     <td>{c.duracion_semestres} sem.</td>
+                    <td>
+                      <StudentMetricsBadges
+                        inscriptos={c.inscriptos}
+                        cursando={c.cursando}
+                        alumnos_cursando={c.alumnos_cursando}
+                        finalizados={c.finalizados}
+                        inactivos={c.inactivos}
+                      />
+                    </td>
                     <td>
                       <span
                         className={`badge ${

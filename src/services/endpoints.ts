@@ -4,6 +4,7 @@ import {
   normalizeInformeMallaResponse,
   normalizeInformeResumenOfertaResponse,
   normalizeMallaDinamicaResponse,
+  normalizeMisPlanesResponse,
   normalizeSimularMallaResponse,
 } from '../utils/incremento3Normalizers';
 import type {
@@ -391,6 +392,21 @@ export const historialAcademicoService = {
 // ==========================================
 
 export const mallaDinamicaService = {
+  async getMisPlanes(
+    fallbackPlan?: PlanEstudio | null,
+  ): Promise<PlanEstudio[]> {
+    try {
+      const { data } = await api.get<unknown>('/malla-dinamica/mis-planes');
+      const normalized = normalizeMisPlanesResponse(data);
+      if (normalized.length > 0) {
+        return normalized;
+      }
+      return fallbackPlan ? [fallbackPlan] : [];
+    } catch {
+      return fallbackPlan ? [fallbackPlan] : [];
+    }
+  },
+
   async getByPlan(
     planEstudioId: number,
     usuarioId?: number,

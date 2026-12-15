@@ -60,6 +60,10 @@ export interface Facultad {
   nombre: string;
   activo: boolean;
   alumnos_cursando?: number;
+  inscriptos?: number;
+  cursando?: number;
+  finalizados?: number;
+  inactivos?: number;
 }
 
 export interface CreateFacultadPayload {
@@ -79,6 +83,11 @@ export interface Carrera {
   activo: boolean;
   facultad_id: number;
   facultad?: Facultad;
+  alumnos_cursando?: number;
+  inscriptos?: number;
+  cursando?: number;
+  finalizados?: number;
+  inactivos?: number;
 }
 
 export interface CreateCarreraPayload {
@@ -101,6 +110,11 @@ export interface PlanEstudio {
   vigente: boolean;
   carrera_id: number;
   carrera?: Carrera;
+  alumnos_cursando?: number;
+  inscriptos?: number;
+  cursando?: number;
+  finalizados?: number;
+  inactivos?: number;
 }
 
 export interface CreatePlanEstudioPayload {
@@ -123,6 +137,7 @@ export interface Asignatura {
   horas_practicas: number;
   activo: boolean;
   alumnos_cursando?: number;
+  alumnos_aprobados?: number;
 }
 
 export interface CreateAsignaturaPayload {
@@ -380,6 +395,7 @@ export interface InformeMallaMateria {
   prerrequisitos: string[];
   creditos_minimos: number | null;
   alumnos_cursando?: number;
+  alumnos_aprobados?: number;
 }
 
 export interface InformeMallaSemestre {
@@ -401,6 +417,7 @@ export interface InformeMallaResponse {
     total_correlativas: number;
     total_requisitos_creditos: number;
     alumnos_cursando?: number;
+    alumnos_aprobados?: number;
   };
   semestres: InformeMallaSemestre[];
 }
@@ -463,6 +480,10 @@ export interface InformeOfertaFacultad {
   planes_vigentes: number;
   total_asignaturas_plan: number;
   alumnos_cursando?: number;
+  inscriptos?: number;
+  cursando?: number;
+  finalizados?: number;
+  inactivos?: number;
   carreras: InformeOfertaCarrera[];
 }
 
@@ -478,6 +499,10 @@ export interface InformeResumenOfertaResponse {
     total_asignaturas_catalogo: number;
     asignaturas_activas: number;
     alumnos_cursando?: number;
+    inscriptos?: number;
+    cursando?: number;
+    finalizados?: number;
+    inactivos?: number;
   };
   facultades: InformeOfertaFacultad[];
 }

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Modal } from '../components/Modal';
+import { StudentMetricsBadges } from '../components/StudentMetricsBadges';
 import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
@@ -250,14 +251,13 @@ export function FacultadesPage() {
                 <tr>
                   <th>Código</th>
                   <th>Nombre de la Facultad</th>
-                  <th>Cursando</th>
+                  <th>Estudiantes</th>
                   <th>Estado</th>
                   <th style={{ width: 220, textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((fac) => {
-                  const cursando = fac.alumnos_cursando ?? 0;
                   return (
                     <tr key={fac.id}>
                       <td>
@@ -267,14 +267,13 @@ export function FacultadesPage() {
                         <strong>{fac.nombre}</strong>
                       </td>
                       <td>
-                        <span
-                          className={`badge ${
-                            cursando > 0 ? 'badge--info' : 'badge--neutral'
-                          }`}
-                          title={`${cursando} alumno(s) cursando actualmente en esta facultad`}
-                        >
-                          {cursando}
-                        </span>
+                        <StudentMetricsBadges
+                          inscriptos={fac.inscriptos}
+                          cursando={fac.cursando}
+                          alumnos_cursando={fac.alumnos_cursando}
+                          finalizados={fac.finalizados}
+                          inactivos={fac.inactivos}
+                        />
                       </td>
                       <td>
                         <span
