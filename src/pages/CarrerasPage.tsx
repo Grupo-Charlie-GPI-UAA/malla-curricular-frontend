@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
+  FileSpreadsheet,
   GraduationCap,
   Pencil,
   Plus,
@@ -14,7 +16,7 @@ import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import { carrerasService, facultadesService } from '../services/endpoints';
 import type { Carrera, Facultad } from '../types/models';
-import { getUserPermissions } from '../utils/permissions';
+import { getPermissions } from '../utils/permissions';
 
 interface CarreraFormState {
   codigo: string;
@@ -36,14 +38,18 @@ const EMPTY_FORM: CarreraFormState = {
 
 export function CarrerasPage() {
   const { usuario } = useAuth();
-  const { canWriteAcademic } = getUserPermissions(usuario);
+  const { canWriteEstructura: canWriteAcademic } = getPermissions(usuario);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlFacultadId = searchParams.get('facultadId');
 
   const toast = useToast();
   const [carreras, setCarreras] = useState<Carrera[]>([]);
   const [facultades, setFacultades] = useState<Facultad[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [facultadFilter, setFacultadFilter] = useState<string>('ALL');
+  const [facultadFilter, setFacultadFilter] = useState<string>(
+    urlFacultadId && /^\d+$/.test(urlFacultadId) ? urlFacultadId : 'ALL',
+  );
   const [search, setSearch] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -54,23 +60,20 @@ export function CarrerasPage() {
   const [deleteTarget, setDeleteTarget] = useState<Carrera | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const loadCarreras = useCallback(
-    async (facIdStr: string) => {
-      setLoading(true);
-      try {
-        const facId = facIdStr === 'ALL' ? undefined : Number(facIdStr);
-        const data = await carrerasService.getAll(facId);
-        setCarreras(data);
-      } catch (err) {
-        toast.error(
-          getErrorMessage(err, 'No se pudieron cargar las carreras.'),
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [toast],
-  );
+  const loadCarreras = async (facIdStr: string) => {
+    setLoading(true);
+    try {
+      const facId = facIdStr === 'ALL' ? undefined : Number(facIdStr);
+      const data = await carrerasService.getAll(facId);
+      setCarreras(data);
+    } catch (err) {
+      toast.error(
+        getErrorMessage(err, 'No se pudieron cargar las carreras.'),
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -259,8 +262,14 @@ export function CarrerasPage() {
               className="form-control form-control--compact"
               value={facultadFilter}
               onChange={(e) => {
+                const next = e.target.value;
                 setLoading(true);
-                setFacultadFilter(e.target.value);
+                setFacultadFilter(next);
+                if (next === 'ALL') {
+                  setSearchParams({}, { replace: true });
+                } else {
+                  setSearchParams({ facultadId: next }, { replace: true });
+                }
               }}
               aria-label="Filtrar por facultad"
             >
@@ -317,9 +326,7 @@ export function CarrerasPage() {
                   <th>Facultad</th>
                   <th>Duración</th>
                   <th>Estado</th>
-                  {canWriteAcademic && (
-                    <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
-                  )}
+                  <th style={{ width: 210, textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -355,30 +362,40 @@ export function CarrerasPage() {
                         {c.activo ? 'Activa' : 'Inactiva'}
                       </span>
                     </td>
-                    {canWriteAcademic && (
-                      <td style={{ textAlign: 'right' }}>
-                        <div className="table-actions">
-                          <button
-                            type="button"
-                            className="btn-icon btn-icon--edit"
-                            onClick={() => openEdit(c)}
-                            title="Editar carrera"
-                            aria-label={`Editar carrera ${c.nombre}`}
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-icon btn-icon--delete"
-                            onClick={() => setDeleteTarget(c)}
-                            title="Eliminar carrera"
-                            aria-label={`Eliminar carrera ${c.nombre}`}
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    )}
+                    <td style={{ textAlign: 'right' }}>
+                      <div className="table-actions">
+                        <Link
+                          to={`/planes-estudio?carreraId=${c.id}`}
+                          className="btn btn--secondary btn--sm"
+                          title={`Ver planes de estudio de ${c.nombre}`}
+                        >
+                          <FileSpreadsheet size={14} />
+                          <span>Ver planes</span>
+                        </Link>
+                        {canWriteAcademic && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn-icon btn-icon--edit"
+                              onClick={() => openEdit(c)}
+                              title="Editar carrera"
+                              aria-label={`Editar carrera ${c.nombre}`}
+                            >
+                              <Pencil size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-icon btn-icon--delete"
+                              onClick={() => setDeleteTarget(c)}
+                              title="Eliminar carrera"
+                              aria-label={`Eliminar carrera ${c.nombre}`}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -12,7 +12,7 @@ import { usePlanSelector } from '../hooks/usePlanSelector';
 import { getErrorMessage } from '../services/api';
 import { correlativasService } from '../services/endpoints';
 import type { Correlativa, CreateCorrelativaPayload } from '../types/models';
-import { getUserPermissions } from '../utils/permissions';
+import { getPermissions } from '../utils/permissions';
 import {
   coincideBusqueda,
   correlativaFueraDeOrden,
@@ -23,7 +23,7 @@ type FiltroObservacion = 'TODAS' | 'ADVERTENCIAS';
 
 export function CorrelativasPage() {
   const { usuario } = useAuth();
-  const { canWriteAcademic } = getUserPermissions(usuario);
+  const { canWritePrerrequisitos: canWriteAcademic } = getPermissions(usuario);
   const toast = useToast();
 
   const selector = usePlanSelector();

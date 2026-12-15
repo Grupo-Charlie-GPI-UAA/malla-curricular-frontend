@@ -15,12 +15,12 @@ import type {
   CreateRequisitoCreditosPayload,
   RequisitoCreditos,
 } from '../types/models';
-import { getUserPermissions } from '../utils/permissions';
+import { getPermissions } from '../utils/permissions';
 import { coincideBusqueda, getMateriaLabel } from '../utils/prerrequisitos';
 
 export function CreditosMinimosPage() {
   const { usuario } = useAuth();
-  const { canWriteAcademic } = getUserPermissions(usuario);
+  const { canWritePrerrequisitos: canWriteAcademic } = getPermissions(usuario);
   const toast = useToast();
 
   const selector = usePlanSelector();

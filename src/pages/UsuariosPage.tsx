@@ -20,7 +20,7 @@ import type {
   Usuario,
 } from '../types/models';
 import {
-  getUserPermissions,
+  getPermissions,
   normalizeRoleName,
   ROLES,
 } from '../utils/permissions';
@@ -45,8 +45,13 @@ const EMPTY_FORM: UsuarioFormState = {
 
 export function UsuariosPage() {
   const { usuario: currentUser } = useAuth();
-  const { canDeleteUsuarios, canAssignAdminRole } =
-    getUserPermissions(currentUser);
+  const {
+    isSecretaria,
+    canWriteUsuarios,
+    canDeleteUsuarios,
+    canChangeUserRole,
+    canAssignAdminRole,
+  } = getPermissions(currentUser);
 
   const toast = useToast();
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
@@ -71,19 +76,37 @@ export function UsuariosPage() {
     [roles, canAssignAdminRole],
   );
 
+  // Al editar, si el rol select está deshabilitado, asegurar que el rol actual figure como opción visible
+  const selectRoleOptions = useMemo(() => {
+    if (!editing || canChangeUserRole) return assignableRoles;
+    const exists = assignableRoles.some((r) => r.id === editing.rol_id);
+    if (exists) return assignableRoles;
+    const matched = roles.find((r) => r.id === editing.rol_id) ?? editing.rol;
+    return matched ? [matched, ...assignableRoles] : assignableRoles;
+  }, [assignableRoles, canChangeUserRole, editing, roles]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [usersData, rolesData] = await Promise.all([
+      const [usersRes, rolesRes] = await Promise.allSettled([
         usuariosService.getAll(),
         rolesService.getAll(),
       ]);
-      setUsuarios(usersData);
-      setRoles(rolesData);
-    } catch (err) {
-      toast.error(
-        getErrorMessage(err, 'No se pudieron cargar usuarios y roles.'),
-      );
+
+      if (usersRes.status === 'rejected') {
+        toast.error(
+          getErrorMessage(
+            usersRes.reason,
+            'No se pudieron cargar los usuarios.',
+          ),
+        );
+      } else {
+        setUsuarios(usersRes.value);
+      }
+
+      if (rolesRes.status === 'fulfilled') {
+        setRoles(rolesRes.value);
+      }
     } finally {
       setLoading(false);
     }
@@ -93,19 +116,25 @@ export function UsuariosPage() {
     let active = true;
     const fetchInitial = async () => {
       try {
-        const [usersData, rolesData] = await Promise.all([
+        const [usersRes, rolesRes] = await Promise.allSettled([
           usuariosService.getAll(),
           rolesService.getAll(),
         ]);
-        if (active) {
-          setUsuarios(usersData);
-          setRoles(rolesData);
-        }
-      } catch (err) {
-        if (active) {
+        if (!active) return;
+
+        if (usersRes.status === 'rejected') {
           toast.error(
-            getErrorMessage(err, 'No se pudieron cargar usuarios y roles.'),
+            getErrorMessage(
+              usersRes.reason,
+              'No se pudieron cargar los usuarios.',
+            ),
           );
+        } else {
+          setUsuarios(usersRes.value);
+        }
+
+        if (rolesRes.status === 'fulfilled') {
+          setRoles(rolesRes.value);
         }
       } finally {
         if (active) setLoading(false);
@@ -133,6 +162,7 @@ export function UsuariosPage() {
   }, [usuarios, search, rolFilter]);
 
   const openCreate = () => {
+    if (!canWriteUsuarios) return;
     setEditing(null);
     setForm({
       ...EMPTY_FORM,
@@ -142,6 +172,7 @@ export function UsuariosPage() {
   };
 
   const openEdit = (u: Usuario) => {
+    if (!canWriteUsuarios) return;
     setEditing(u);
     setForm({
       nombre_completo: u.nombre_completo,
@@ -156,12 +187,13 @@ export function UsuariosPage() {
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (!canWriteUsuarios) return;
 
     if (
       !form.nombre_completo.trim() ||
       !form.ci.trim() ||
       !form.email.trim() ||
-      !form.rol_id
+      (!editing && !form.rol_id)
     ) {
       toast.warning('Complete todos los campos obligatorios.');
       return;
@@ -184,9 +216,11 @@ export function UsuariosPage() {
           nombre_completo: form.nombre_completo.trim(),
           ci: form.ci.trim(),
           email: form.email.trim(),
-          rol_id: Number(form.rol_id),
           activo: form.activo,
         };
+        if (canChangeUserRole && form.rol_id) {
+          payload.rol_id = Number(form.rol_id);
+        }
         if (form.password.trim().length > 0) {
           payload.password = form.password;
         }
@@ -219,7 +253,7 @@ export function UsuariosPage() {
   };
 
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || !canDeleteUsuarios) return;
     setDeleting(true);
     try {
       await usuariosService.remove(deleteTarget.id);
@@ -234,6 +268,8 @@ export function UsuariosPage() {
       setDeleting(false);
     }
   };
+
+  const isRoleLockedInModal = Boolean(editing) && !canChangeUserRole;
 
   return (
     <div>
@@ -255,14 +291,16 @@ export function UsuariosPage() {
             <RefreshCw size={16} />
             <span>Actualizar</span>
           </button>
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={openCreate}
-          >
-            <Plus size={16} />
-            <span>Nuevo Usuario</span>
-          </button>
+          {canWriteUsuarios && (
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={openCreate}
+            >
+              <Plus size={16} />
+              <span>Nuevo Usuario</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -326,14 +364,19 @@ export function UsuariosPage() {
                   <th>Correo Electrónico</th>
                   <th>Rol</th>
                   <th>Estado</th>
-                  <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  {canWriteUsuarios && (
+                    <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((u) => {
                   const isTargetAdmin =
                     normalizeRoleName(u.rol?.nombre) === ROLES.ADMIN;
-                  const canEditRow = canAssignAdminRole || !isTargetAdmin;
+                  const canEditRow =
+                    canWriteUsuarios && (canAssignAdminRole || !isTargetAdmin);
+                  const canDeleteRow =
+                    canDeleteUsuarios && (canAssignAdminRole || !isTargetAdmin);
 
                   return (
                     <tr key={u.id}>
@@ -358,36 +401,38 @@ export function UsuariosPage() {
                           {u.activo ? 'Activo' : 'Inactivo'}
                         </span>
                       </td>
-                      <td style={{ textAlign: 'right' }}>
-                        <div className="table-actions">
-                          {canEditRow ? (
-                            <button
-                              type="button"
-                              className="btn-icon btn-icon--edit"
-                              onClick={() => openEdit(u)}
-                              title="Editar usuario"
-                              aria-label={`Editar usuario ${u.nombre_completo}`}
-                            >
-                              <Pencil size={15} />
-                            </button>
-                          ) : (
-                            <span className="badge badge--neutral">
-                              Solo Admin
-                            </span>
-                          )}
-                          {canDeleteUsuarios && (
-                            <button
-                              type="button"
-                              className="btn-icon btn-icon--delete"
-                              onClick={() => setDeleteTarget(u)}
-                              title="Eliminar usuario"
-                              aria-label={`Eliminar usuario ${u.nombre_completo}`}
-                            >
-                              <Trash2 size={15} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
+                      {canWriteUsuarios && (
+                        <td style={{ textAlign: 'right' }}>
+                          <div className="table-actions">
+                            {canEditRow ? (
+                              <button
+                                type="button"
+                                className="btn-icon btn-icon--edit"
+                                onClick={() => openEdit(u)}
+                                title="Editar usuario"
+                                aria-label={`Editar usuario ${u.nombre_completo}`}
+                              >
+                                <Pencil size={15} />
+                              </button>
+                            ) : (
+                              <span className="badge badge--neutral">
+                                Solo Admin
+                              </span>
+                            )}
+                            {canDeleteRow && (
+                              <button
+                                type="button"
+                                className="btn-icon btn-icon--delete"
+                                onClick={() => setDeleteTarget(u)}
+                                title="Eliminar usuario"
+                                aria-label={`Eliminar usuario ${u.nombre_completo}`}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -397,150 +442,167 @@ export function UsuariosPage() {
         )}
       </div>
 
-      <Modal
-        isOpen={modalOpen}
-        title={editing ? 'Editar Usuario' : 'Nuevo Usuario'}
-        subtitle={
-          editing
-            ? `Modificando cuenta de ${editing.nombre_completo}`
-            : 'Ingrese los datos del nuevo usuario y asigne su rol.'
-        }
-        onClose={() => !saving && setModalOpen(false)}
-        footer={
-          <>
-            <button
-              type="button"
-              className="btn btn--secondary"
-              onClick={() => setModalOpen(false)}
-              disabled={saving}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              form="usuario-form"
-              className="btn btn--primary"
-              disabled={saving}
-            >
-              {saving
-                ? 'Guardando...'
-                : editing
-                  ? 'Actualizar'
-                  : 'Guardar Usuario'}
-            </button>
-          </>
-        }
-      >
-        <form id="usuario-form" className="form-grid" onSubmit={handleSubmit}>
-          <div className="form-group form-group--full">
-            <label className="form-label" htmlFor="u-nombre">
-              Nombre completo <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="u-nombre"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: Juan Pérez"
-              maxLength={150}
-              value={form.nombre_completo}
-              onChange={(e) =>
-                setForm({ ...form, nombre_completo: e.target.value })
-              }
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="u-ci">
-              Cédula de Identidad (CI) <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="u-ci"
-              type="text"
-              className="form-control"
-              placeholder="Ej.: 4567890"
-              maxLength={30}
-              value={form.ci}
-              onChange={(e) => setForm({ ...form, ci: e.target.value })}
-              required
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="u-rol">
-              Rol asignado <span className="form-label__req">*</span>
-            </label>
-            <select
-              id="u-rol"
-              className="form-control"
-              value={form.rol_id}
-              onChange={(e) => setForm({ ...form, rol_id: e.target.value })}
-              required
-            >
-              <option value="">Seleccione un rol...</option>
-              {assignableRoles.map((r) => (
-                <option key={r.id} value={String(r.id)}>
-                  {r.nombre} {!r.activo ? '(Inactivo)' : ''}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="form-group form-group--full">
-            <label className="form-label" htmlFor="u-email">
-              Correo electrónico <span className="form-label__req">*</span>
-            </label>
-            <input
-              id="u-email"
-              type="email"
-              className="form-control"
-              placeholder="usuario@uaa.edu.py"
-              maxLength={150}
-              value={form.email}
-              onChange={(e) => setForm({ ...form, email: e.target.value })}
-              required
-            />
-          </div>
-
-          <div className="form-group form-group--full">
-            <label className="form-label" htmlFor="u-password">
-              {editing ? 'Nueva contraseña (opcional)' : 'Contraseña'}{' '}
-              {!editing && <span className="form-label__req">*</span>}
-            </label>
-            <input
-              id="u-password"
-              type="password"
-              className="form-control"
-              placeholder={
-                editing
-                  ? 'Dejar vacío para mantener la contraseña actual'
-                  : 'Mínimo 6 caracteres'
-              }
-              minLength={editing ? undefined : 6}
-              maxLength={100}
-              value={form.password}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              required={!editing}
-            />
-            <span className="form-hint">
-              {editing
-                ? 'Solo ingrese una contraseña si desea reemplazar la actual (mínimo 6 caracteres).'
-                : 'Debe contener al menos 6 caracteres.'}
-            </span>
-          </div>
-
-          <div className="form-group form-group--full">
-            <label className="form-checkbox">
+      {canWriteUsuarios && (
+        <Modal
+          isOpen={modalOpen}
+          title={editing ? 'Editar Usuario' : 'Nuevo Usuario'}
+          subtitle={
+            editing
+              ? `Modificando cuenta de ${editing.nombre_completo}`
+              : 'Ingrese los datos del nuevo usuario y asigne su rol.'
+          }
+          onClose={() => !saving && setModalOpen(false)}
+          footer={
+            <>
+              <button
+                type="button"
+                className="btn btn--secondary"
+                onClick={() => setModalOpen(false)}
+                disabled={saving}
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                form="usuario-form"
+                className="btn btn--primary"
+                disabled={saving}
+              >
+                {saving
+                  ? 'Guardando...'
+                  : editing
+                    ? 'Actualizar'
+                    : 'Guardar Usuario'}
+              </button>
+            </>
+          }
+        >
+          <form id="usuario-form" className="form-grid" onSubmit={handleSubmit}>
+            <div className="form-group form-group--full">
+              <label className="form-label" htmlFor="u-nombre">
+                Nombre completo <span className="form-label__req">*</span>
+              </label>
               <input
-                type="checkbox"
-                checked={form.activo}
-                onChange={(e) => setForm({ ...form, activo: e.target.checked })}
+                id="u-nombre"
+                type="text"
+                className="form-control"
+                placeholder="Ej.: Juan Pérez"
+                maxLength={150}
+                value={form.nombre_completo}
+                onChange={(e) =>
+                  setForm({ ...form, nombre_completo: e.target.value })
+                }
+                required
               />
-              <span>Usuario activo (habilitado para iniciar sesión)</span>
-            </label>
-          </div>
-        </form>
-      </Modal>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="u-ci">
+                Cédula de Identidad (CI) <span className="form-label__req">*</span>
+              </label>
+              <input
+                id="u-ci"
+                type="text"
+                className="form-control"
+                placeholder="Ej.: 4567890"
+                maxLength={30}
+                value={form.ci}
+                onChange={(e) => setForm({ ...form, ci: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label" htmlFor="u-rol">
+                Rol asignado <span className="form-label__req">*</span>
+              </label>
+              <select
+                id="u-rol"
+                className="form-control"
+                value={form.rol_id}
+                onChange={(e) => setForm({ ...form, rol_id: e.target.value })}
+                disabled={isRoleLockedInModal}
+                required={!isRoleLockedInModal}
+              >
+                <option value="">Seleccione un rol...</option>
+                {selectRoleOptions.map((r) => (
+                  <option key={r.id} value={String(r.id)}>
+                    {r.nombre} {!r.activo ? '(Inactivo)' : ''}
+                  </option>
+                ))}
+              </select>
+              {isRoleLockedInModal && (
+                <span className="form-hint">
+                  {isSecretaria
+                    ? 'Secretaría no puede modificar el rol asignado.'
+                    : 'Su perfil no tiene permisos para cambiar el rol de un usuario existente.'}
+                </span>
+              )}
+              {!editing && !canAssignAdminRole && (
+                <span className="form-hint">
+                  Solo el rol ADMIN puede crear cuentas de administrador.
+                </span>
+              )}
+            </div>
+
+            <div className="form-group form-group--full">
+              <label className="form-label" htmlFor="u-email">
+                Correo electrónico <span className="form-label__req">*</span>
+              </label>
+              <input
+                id="u-email"
+                type="email"
+                className="form-control"
+                placeholder="usuario@uaa.edu.py"
+                maxLength={150}
+                value={form.email}
+                onChange={(e) => setForm({ ...form, email: e.target.value })}
+                required
+              />
+            </div>
+
+            <div className="form-group form-group--full">
+              <label className="form-label" htmlFor="u-password">
+                {editing ? 'Nueva contraseña (opcional)' : 'Contraseña'}{' '}
+                {!editing && <span className="form-label__req">*</span>}
+              </label>
+              <input
+                id="u-password"
+                type="password"
+                className="form-control"
+                placeholder={
+                  editing
+                    ? 'Dejar vacío para mantener la contraseña actual'
+                    : 'Mínimo 6 caracteres'
+                }
+                minLength={editing ? undefined : 6}
+                maxLength={100}
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                required={!editing}
+              />
+              <span className="form-hint">
+                {editing
+                  ? 'Solo ingrese una contraseña si desea reemplazar la actual (mínimo 6 caracteres).'
+                  : 'Debe contener al menos 6 caracteres.'}
+              </span>
+            </div>
+
+            <div className="form-group form-group--full">
+              <label className="form-checkbox">
+                <input
+                  type="checkbox"
+                  checked={form.activo}
+                  onChange={(e) =>
+                    setForm({ ...form, activo: e.target.checked })
+                  }
+                />
+                <span>Usuario activo (habilitado para iniciar sesión)</span>
+              </label>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {canDeleteUsuarios && (
         <ConfirmDialog

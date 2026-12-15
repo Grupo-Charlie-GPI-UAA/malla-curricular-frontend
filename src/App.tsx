@@ -1,4 +1,3 @@
-
 import { useCallback, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
@@ -24,11 +23,8 @@ import { InformesPage } from './pages/InformesPage';
 import { LoginPage } from './pages/LoginPage';
 import { MallaDinamicaPage } from './pages/MallaDinamicaPage';
 import { PlanesEstudioPage } from './pages/PlanesEstudioPage';
-import { PrerrequisitosPage } from './pages/PrerrequisitosPage';
 import { RolesPage } from './pages/RolesPage';
 import { UsuariosPage } from './pages/UsuariosPage';
-
-import { ROLES } from './utils/permissions';
 
 function AppRoutes() {
   const [manualOpen, setManualOpen] = useState(false);
@@ -59,57 +55,74 @@ function AppRoutes() {
           <Route element={<Layout onOpenManual={openManual} />}>
             <Route path="/" element={<DashboardPage />} />
 
-            {/* Administracion */}
-            <Route element={<RoleRoute allowedRoles={[ROLES.ADMIN]} />}>
+            {/* Módulo 1: Control de Acceso */}
+            <Route element={<RoleRoute requiredPermission="canManageRoles" />}>
               <Route path="/roles" element={<RolesPage />} />
             </Route>
 
             <Route
-              element={
-                <RoleRoute allowedRoles={[ROLES.ADMIN, ROLES.SECRETARIA]} />
-              }
+              element={<RoleRoute requiredPermission="canAccessUsuarios" />}
             >
               <Route path="/usuarios" element={<UsuariosPage />} />
             </Route>
 
-            {/* Gestion academica */}
-            <Route path="/facultades" element={<FacultadesPage />} />
-            <Route path="/carreras" element={<CarrerasPage />} />
-            <Route path="/planes-estudio" element={<PlanesEstudioPage />} />
-            <Route path="/asignaturas" element={<AsignaturasPage />} />
-
+            {/* Módulo 2: Estructura Académica */}
             <Route
-              path="/estructura-semestral"
-              element={<EstructuraSemestralPage />}
-            />
+              element={<RoleRoute requiredPermission="canSeeEstructura" />}
+            >
+              <Route path="/facultades" element={<FacultadesPage />} />
+              <Route path="/carreras" element={<CarrerasPage />} />
+              <Route path="/planes-estudio" element={<PlanesEstudioPage />} />
+            </Route>
 
-            {/* Modulo 4: Prerrequisitos */}
+            {/* Módulo 3: Asignaturas y Estructura Semestral */}
+            <Route
+              element={<RoleRoute requiredPermission="canSeeAsignaturas" />}
+            >
+              <Route path="/asignaturas" element={<AsignaturasPage />} />
+              <Route
+                path="/estructura-semestral"
+                element={<EstructuraSemestralPage />}
+              />
+            </Route>
+
+            {/* Módulo 4: Prerrequisitos (QA-08: /prerrequisitos redirige a /correlativas) */}
             <Route
               path="/prerrequisitos"
-              element={<PrerrequisitosPage />}
+              element={<Navigate to="/correlativas" replace />}
             />
-
-            {/* Modulo 4: Correlativas y creditos minimos */}
-            <Route path="/correlativas" element={<CorrelativasPage />} />
             <Route
-              path="/creditos-minimos"
-              element={<CreditosMinimosPage />}
-            />
+              element={<RoleRoute requiredPermission="canSeePrerrequisitos" />}
+            >
+              <Route path="/correlativas" element={<CorrelativasPage />} />
+              <Route
+                path="/creditos-minimos"
+                element={<CreditosMinimosPage />}
+              />
+            </Route>
 
-            {/* Modulo 5: Historial academico */}
+            {/* Módulo 5: Historial Académico */}
+            <Route element={<RoleRoute requiredPermission="canSeeHistorial" />}>
+              <Route
+                path="/historial-academico"
+                element={<HistorialAcademicoPage />}
+              />
+            </Route>
+
+            {/* Módulo 6: Malla Curricular Dinámica */}
             <Route
-              path="/historial-academico"
-              element={<HistorialAcademicoPage />}
-            />
+              element={<RoleRoute requiredPermission="canSeeMallaDinamica" />}
+            >
+              <Route
+                path="/malla-dinamica"
+                element={<MallaDinamicaPage />}
+              />
+            </Route>
 
-            {/* Modulo 6: Malla curricular dinamica */}
-            <Route
-              path="/malla-dinamica"
-              element={<MallaDinamicaPage />}
-            />
-
-            {/* Modulo 7: Informes academicos */}
-            <Route path="/informes" element={<InformesPage />} />
+            {/* Módulo 7: Informes Académicos */}
+            <Route element={<RoleRoute requiredPermission="canSeeInformes" />}>
+              <Route path="/informes" element={<InformesPage />} />
+            </Route>
           </Route>
         </Route>
 

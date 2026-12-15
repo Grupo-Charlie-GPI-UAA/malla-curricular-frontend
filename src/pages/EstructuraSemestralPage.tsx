@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Layers,
   LayoutGrid,
@@ -26,7 +34,7 @@ import type {
   PlanEstudio,
   TipoPlanAsignatura,
 } from '../types/models';
-import { getUserPermissions } from '../utils/permissions';
+import { getPermissions } from '../utils/permissions';
 
 interface EstructuraFormState {
   numero_semestre: string;
@@ -46,7 +54,14 @@ const DEFAULT_FORM: EstructuraFormState = {
 
 export function EstructuraSemestralPage() {
   const { usuario } = useAuth();
-  const { canWriteAcademic } = getUserPermissions(usuario);
+  const { canWriteAsignaturas: canWriteAcademic } = getPermissions(usuario);
+  const [searchParams] = useSearchParams();
+  const initialPlanIdParam = searchParams.get('planId');
+  const pendingPlanIdRef = useRef<string | null>(
+    initialPlanIdParam && /^\d+$/.test(initialPlanIdParam)
+      ? initialPlanIdParam
+      : null,
+  );
 
   const toast = useToast();
 
@@ -74,13 +89,30 @@ export function EstructuraSemestralPage() {
     let mounted = true;
     const init = async () => {
       try {
-        const [carrerasData, asignaturasData] = await Promise.all([
-          carrerasService.getAll(),
-          asignaturasService.getAll(),
-        ]);
+        const [carrerasData, asignaturasData, allPlanesData] =
+          await Promise.all([
+            carrerasService.getAll(),
+            asignaturasService.getAll(),
+            pendingPlanIdRef.current
+              ? planesEstudioService.getAll()
+              : Promise.resolve<PlanEstudio[]>([]),
+          ]);
         if (!mounted) return;
         setCarreras(carrerasData);
         setAsignaturas(asignaturasData);
+
+        if (pendingPlanIdRef.current) {
+          const targetPlan = allPlanesData.find(
+            (p) => String(p.id) === pendingPlanIdRef.current,
+          );
+          if (targetPlan) {
+            setLoadingPlanes(true);
+            setSelectedCarreraId(String(targetPlan.carrera_id));
+            return;
+          }
+          pendingPlanIdRef.current = null;
+        }
+
         if (carrerasData.length > 0) {
           setLoadingPlanes(true);
           setSelectedCarreraId(String(carrerasData[0].id));
@@ -118,10 +150,16 @@ export function EstructuraSemestralPage() {
         if (!mounted) return;
         setPlanes(data);
         if (data.length > 0) {
-          const vigente = data.find((p) => p.vigente) ?? data[0];
+          const targetFromUrl = pendingPlanIdRef.current
+            ? data.find((p) => String(p.id) === pendingPlanIdRef.current)
+            : undefined;
+          pendingPlanIdRef.current = null;
+          const chosen =
+            targetFromUrl ?? data.find((p) => p.vigente) ?? data[0];
           setLoadingItems(true);
-          setSelectedPlanId(String(vigente.id));
+          setSelectedPlanId(String(chosen.id));
         } else {
+          pendingPlanIdRef.current = null;
           setSelectedPlanId('');
           setItems([]);
         }

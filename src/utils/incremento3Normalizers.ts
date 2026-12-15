@@ -56,7 +56,13 @@ function asBoolean(value: unknown, fallback = false): boolean {
 
 export function normalizeEstadoMateria(raw: unknown): EstadoMateriaMalla {
   const normalized = asString(raw).trim().toUpperCase().replace(/\s+/g, '_');
-  if (normalized === 'APROBADO' || normalized === 'APROBADA') return 'APROBADO';
+  if (
+    normalized === 'APROBADO' ||
+    normalized === 'APROBADA' ||
+    normalized === 'APROBADO_SIMULADO'
+  ) {
+    return 'APROBADO';
+  }
   if (normalized === 'CONVALIDADO' || normalized === 'CONVALIDADA') {
     return 'CONVALIDADO';
   }
@@ -402,9 +408,11 @@ function buildResumenFromSemestres(
     planTotalCreditos ||
     creditosSumados;
 
+  const rawCreditosAprob =
+    src.creditos_aprobados_simulados ?? src.creditos_aprobados;
   const finalCreditosAprobados =
-    src.creditos_aprobados !== undefined
-      ? asNumber(src.creditos_aprobados, creditosAprobados)
+    rawCreditosAprob !== undefined
+      ? asNumber(rawCreditosAprob, creditosAprobados)
       : creditosAprobados;
 
   const computedPct =
@@ -420,12 +428,16 @@ function buildResumenFromSemestres(
         ? asNumber(src.porcentaje_avance, computedPct)
         : computedPct,
     materias_totales:
-      src.materias_totales !== undefined
-        ? asNumber(src.materias_totales, all.length)
+      src.materias_totales !== undefined || src.total_materias !== undefined
+        ? asNumber(src.materias_totales ?? src.total_materias, all.length)
         : all.length,
     materias_aprobadas:
-      src.materias_aprobadas !== undefined
-        ? asNumber(src.materias_aprobadas, aprobadas + convalidadas)
+      src.materias_aprobadas !== undefined ||
+      src.aprobadas_simuladas !== undefined
+        ? asNumber(
+            src.materias_aprobadas ?? src.aprobadas_simuladas,
+            aprobadas + convalidadas,
+          )
         : aprobadas + convalidadas,
     materias_convalidadas:
       src.materias_convalidadas !== undefined
@@ -436,16 +448,16 @@ function buildResumenFromSemestres(
         ? asNumber(src.materias_en_curso, enCurso)
         : enCurso,
     materias_habilitadas:
-      src.materias_habilitadas !== undefined
-        ? asNumber(src.materias_habilitadas, habilitadas)
+      src.materias_habilitadas !== undefined || src.habilitadas !== undefined
+        ? asNumber(src.materias_habilitadas ?? src.habilitadas, habilitadas)
         : habilitadas,
     materias_reprobadas:
       src.materias_reprobadas !== undefined
         ? asNumber(src.materias_reprobadas, reprobadas)
         : reprobadas,
     materias_bloqueadas:
-      src.materias_bloqueadas !== undefined
-        ? asNumber(src.materias_bloqueadas, bloqueadas)
+      src.materias_bloqueadas !== undefined || src.bloqueadas !== undefined
+        ? asNumber(src.materias_bloqueadas ?? src.bloqueadas, bloqueadas)
         : bloqueadas,
   };
 }
@@ -454,7 +466,16 @@ export function normalizeMallaDinamicaResponse(
   raw: unknown,
 ): MallaDinamicaResponse {
   const src = isRecord(raw) ? raw : {};
-  const planEstudio = normalizePlanResumen(src.plan_estudio ?? src.plan);
+  const rawPlan = isRecord(src.plan_estudio)
+    ? src.plan_estudio
+    : isRecord(src.plan)
+      ? src.plan
+      : {};
+  const planWithCarrera =
+    !rawPlan.carrera && isRecord(src.carrera)
+      ? { ...rawPlan, carrera: src.carrera }
+      : rawPlan;
+  const planEstudio = normalizePlanResumen(planWithCarrera);
   const estudiante = normalizeEstudianteResumen(src.estudiante ?? src.usuario);
 
   let semestres: MallaSemestreColumna[] = [];
@@ -511,10 +532,32 @@ export function normalizeMallaDinamicaResponse(
 
   hydrateDesbloquea(semestres);
 
+  const mergedResumenSrc: RawRecord = {
+    ...(isRecord(src.resumen)
+      ? src.resumen
+      : isRecord(src.kpis)
+        ? src.kpis
+        : isRecord(src.estadisticas)
+          ? src.estadisticas
+          : {}),
+    ...(src.creditos_totales !== undefined
+      ? { creditos_totales: src.creditos_totales }
+      : {}),
+    ...(src.creditos_aprobados !== undefined
+      ? { creditos_aprobados: src.creditos_aprobados }
+      : {}),
+    ...(src.creditos_aprobados_simulados !== undefined
+      ? { creditos_aprobados_simulados: src.creditos_aprobados_simulados }
+      : {}),
+    ...(src.porcentaje_avance !== undefined
+      ? { porcentaje_avance: src.porcentaje_avance }
+      : {}),
+  };
+
   const resumen = buildResumenFromSemestres(
     semestres,
     planEstudio.total_creditos,
-    src.resumen ?? src.kpis ?? src.estadisticas,
+    mergedResumenSrc,
   );
 
   return {
@@ -549,7 +592,25 @@ export function normalizeInformeMallaResponse(
   raw: unknown,
 ): InformeMallaResponse {
   const src = isRecord(raw) ? raw : {};
-  const planEstudio = normalizePlanResumen(src.plan_estudio ?? src.plan);
+  const rawPlan = isRecord(src.plan_estudio)
+    ? src.plan_estudio
+    : isRecord(src.plan)
+      ? src.plan
+      : {};
+  const rawCarrera = isRecord(src.carrera) ? src.carrera : null;
+  const planWithCarrera =
+    !rawPlan.carrera && rawCarrera
+      ? {
+          ...rawPlan,
+          carrera: {
+            ...rawCarrera,
+            ...(isRecord(src.facultad) && !rawCarrera.facultad
+              ? { facultad: src.facultad }
+              : {}),
+          },
+        }
+      : rawPlan;
+  const planEstudio = normalizePlanResumen(planWithCarrera);
   const fechaEmision = asString(
     src.fecha_emision ?? src.generado_en,
     new Date().toISOString(),
@@ -619,7 +680,7 @@ export function normalizeInformeMallaResponse(
           numero_semestre: numero,
           total_materias: asNumber(sObj.total_materias, materias.length),
           total_creditos: asNumber(
-            sObj.total_creditos,
+            sObj.total_creditos ?? sObj.creditos_semestre,
             materias.reduce((acc, m) => acc + m.creditos, 0),
           ),
           materias,
@@ -646,7 +707,11 @@ export function normalizeInformeMallaResponse(
   }
 
   const allMaterias = semestres.flatMap((s) => s.materias);
-  const rawRes = isRecord(src.resumen) ? src.resumen : {};
+  const rawRes = isRecord(src.resumen)
+    ? src.resumen
+    : isRecord(src.totales)
+      ? src.totales
+      : {};
 
   return {
     fecha_emision: fechaEmision,
@@ -655,15 +720,17 @@ export function normalizeInformeMallaResponse(
       total_semestres: asNumber(rawRes.total_semestres, semestres.length),
       total_materias: asNumber(rawRes.total_materias, allMaterias.length),
       total_obligatorias: asNumber(
-        rawRes.total_obligatorias,
+        rawRes.total_obligatorias ?? rawRes.materias_obligatorias,
         allMaterias.filter((m) => m.tipo === 'OBLIGATORIA').length,
       ),
       total_optativas: asNumber(
-        rawRes.total_optativas,
+        rawRes.total_optativas ?? rawRes.materias_optativas,
         allMaterias.filter((m) => m.tipo === 'OPTATIVA').length,
       ),
       creditos_cargados: asNumber(
-        rawRes.creditos_cargados ?? rawRes.total_creditos,
+        rawRes.creditos_cargados ??
+          rawRes.creditos_sumados_materias ??
+          rawRes.total_creditos,
         allMaterias.reduce((acc, m) => acc + m.creditos, 0),
       ),
       total_correlativas: asNumber(
@@ -671,7 +738,8 @@ export function normalizeInformeMallaResponse(
         allMaterias.reduce((acc, m) => acc + m.prerrequisitos.length, 0),
       ),
       total_requisitos_creditos: asNumber(
-        rawRes.total_requisitos_creditos,
+        rawRes.total_requisitos_creditos ??
+          rawRes.materias_con_requisito_creditos,
         allMaterias.filter((m) => m.creditos_minimos !== null).length,
       ),
     },
@@ -683,7 +751,16 @@ export function normalizeInformeAvanceResponse(
   raw: unknown,
 ): InformeAvanceEstudianteResponse {
   const src = isRecord(raw) ? raw : {};
-  const planEstudio = normalizePlanResumen(src.plan_estudio ?? src.plan);
+  const rawPlan = isRecord(src.plan_estudio)
+    ? src.plan_estudio
+    : isRecord(src.plan)
+      ? src.plan
+      : {};
+  const planWithCarrera =
+    !rawPlan.carrera && isRecord(src.carrera)
+      ? { ...rawPlan, carrera: src.carrera }
+      : rawPlan;
+  const planEstudio = normalizePlanResumen(planWithCarrera);
   const estudiante = normalizeEstudianteResumen(src.estudiante ?? src.usuario);
   const fechaEmision = asString(
     src.fecha_emision ?? src.generado_en,
@@ -737,7 +814,11 @@ export function normalizeInformeAvanceResponse(
       a.codigo.localeCompare(b.codigo),
   );
 
-  const rawRes = isRecord(src.resumen) ? src.resumen : {};
+  const rawRes = isRecord(src.resumen)
+    ? src.resumen
+    : isRecord(src.resumen_kpi)
+      ? src.resumen_kpi
+      : {};
   const aprobadas = detalle.filter((d) => d.estado === 'APROBADO').length;
   const convalidadas = detalle.filter((d) => d.estado === 'CONVALIDADO').length;
   const enCurso = detalle.filter((d) => d.estado === 'EN_CURSO').length;
@@ -761,7 +842,7 @@ export function normalizeInformeAvanceResponse(
       : null;
 
   const creditosAprobados = asNumber(
-    rawRes.creditos_aprobados,
+    rawRes.creditos_aprobados ?? rawRes.creditos_acumulados,
     creditosAprobadosCalc,
   );
   const creditosTotales = asNumber(
@@ -772,6 +853,14 @@ export function normalizeInformeAvanceResponse(
     creditosTotales > 0
       ? Math.min(100, Math.round((creditosAprobados / creditosTotales) * 1000) / 10)
       : 0;
+
+  const rawAprob =
+    rawRes.materias_aprobadas !== undefined
+      ? asNumber(rawRes.materias_aprobadas, aprobadas + convalidadas)
+      : rawRes.aprobadas !== undefined
+        ? asNumber(rawRes.aprobadas, aprobadas) +
+          asNumber(rawRes.convalidadas, convalidadas)
+        : aprobadas + convalidadas;
 
   return {
     fecha_emision: fechaEmision,
@@ -789,19 +878,31 @@ export function normalizeInformeAvanceResponse(
         rawRes.promedio_general !== undefined
           ? asNullableNumber(rawRes.promedio_general)
           : promedioCalc,
-      materias_totales: asNumber(rawRes.materias_totales, detalle.length),
-      materias_aprobadas: asNumber(
-        rawRes.materias_aprobadas,
-        aprobadas + convalidadas,
+      materias_totales: asNumber(
+        rawRes.materias_totales ?? rawRes.total_materias,
+        detalle.length,
       ),
+      materias_aprobadas: rawAprob,
       materias_convalidadas: asNumber(
-        rawRes.materias_convalidadas,
+        rawRes.materias_convalidadas ?? rawRes.convalidadas,
         convalidadas,
       ),
-      materias_en_curso: asNumber(rawRes.materias_en_curso, enCurso),
-      materias_habilitadas: asNumber(rawRes.materias_habilitadas, habilitadas),
-      materias_reprobadas: asNumber(rawRes.materias_reprobadas, reprobadas),
-      materias_bloqueadas: asNumber(rawRes.materias_bloqueadas, bloqueadas),
+      materias_en_curso: asNumber(
+        rawRes.materias_en_curso ?? rawRes.en_curso,
+        enCurso,
+      ),
+      materias_habilitadas: asNumber(
+        rawRes.materias_habilitadas ?? rawRes.habilitadas,
+        habilitadas,
+      ),
+      materias_reprobadas: asNumber(
+        rawRes.materias_reprobadas ?? rawRes.reprobadas,
+        reprobadas,
+      ),
+      materias_bloqueadas: asNumber(
+        rawRes.materias_bloqueadas ?? rawRes.bloqueadas,
+        bloqueadas,
+      ),
     },
     detalle,
   };
@@ -816,11 +917,13 @@ export function normalizeInformeResumenOfertaResponse(
     new Date().toISOString(),
   );
 
-  const rawFacultades = Array.isArray(src.facultades)
-    ? src.facultades
-    : Array.isArray(src.detalle)
-      ? src.detalle
-      : [];
+  const rawFacultades = Array.isArray(src.por_facultad)
+    ? src.por_facultad
+    : Array.isArray(src.facultades)
+      ? src.facultades
+      : Array.isArray(src.detalle)
+        ? src.detalle
+        : [];
 
   const facultades: InformeOfertaFacultad[] = rawFacultades.map((rawFac) => {
     const f = isRecord(rawFac) ? rawFac : {};
@@ -833,7 +936,7 @@ export function normalizeInformeResumenOfertaResponse(
         nombre: asString(c.nombre),
         titulo_otorgado: asString(c.titulo_otorgado, '—'),
         duracion_semestres: asNumber(c.duracion_semestres, 0),
-        activo: asBoolean(c.activo, true),
+        activo: asBoolean(c.activo ?? c.activa, true),
         total_planes: asNumber(c.total_planes ?? c.planes_count, 0),
         planes_vigentes: asNumber(c.planes_vigentes, 0),
       };
@@ -859,23 +962,29 @@ export function normalizeInformeResumenOfertaResponse(
     );
 
     return {
-      id: asNumber(f.id),
+      id: asNumber(f.facultad_id ?? f.id),
       codigo: asString(f.codigo),
       nombre: asString(f.nombre),
-      activo: asBoolean(f.activo, true),
+      activo: asBoolean(f.activa ?? f.activo, true),
       total_carreras: totalCarreras,
       carreras_activas: carrerasActivas,
       total_planes: totalPlanes,
       planes_vigentes: planesVigentes,
       total_asignaturas_plan: asNumber(
-        f.total_asignaturas_plan ?? f.total_asignaturas,
+        f.total_asignaturas_plan ??
+          f.total_asignaturas ??
+          f.total_espacios_malla,
         0,
       ),
       carreras,
     };
   });
 
-  const rawRes = isRecord(src.resumen) ? src.resumen : {};
+  const rawRes = isRecord(src.totales_generales)
+    ? src.totales_generales
+    : isRecord(src.resumen)
+      ? src.resumen
+      : {};
 
   return {
     fecha_emision: fechaEmision,
@@ -907,7 +1016,10 @@ export function normalizeInformeResumenOfertaResponse(
       ),
       asignaturas_activas: asNumber(
         rawRes.asignaturas_activas,
-        asNumber(rawRes.total_asignaturas_catalogo ?? rawRes.total_asignaturas, 0),
+        asNumber(
+          rawRes.total_asignaturas_catalogo ?? rawRes.total_asignaturas,
+          0,
+        ),
       ),
     },
     facultades,

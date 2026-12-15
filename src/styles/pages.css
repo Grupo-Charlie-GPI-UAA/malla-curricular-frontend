@@ -1995,6 +1995,374 @@
 }
 
 /* =========================================================
+   Matriz Dinámica de Permisos (RolesPage)
+   ========================================================= */
+.role-name-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.role-perms-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.role-matrix-header {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 8px;
+}
+
+.role-matrix {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background-color: var(--bg-surface);
+}
+
+.role-matrix__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.role-matrix__row:last-child {
+  border-bottom: none;
+}
+
+.role-matrix__info {
+  flex: 1;
+  min-width: 200px;
+}
+
+.role-matrix__title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-strong);
+}
+
+.role-matrix__desc {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.role-matrix__controls {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background-color: var(--bg-subtle);
+}
+
+.role-perm-btn {
+  padding: 6px 11px;
+  border: none;
+  border-right: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.role-perm-btn:last-child {
+  border-right: none;
+}
+
+.role-perm-btn:hover {
+  background-color: var(--bg-hover);
+  color: var(--ink-strong);
+}
+
+.role-perm-btn--active.role-perm-btn--none {
+  background-color: var(--ink-secondary);
+  color: #ffffff;
+}
+
+.role-perm-btn--active.role-perm-btn--read {
+  background-color: var(--success);
+  color: #ffffff;
+}
+
+.role-perm-btn--active.role-perm-btn--write {
+  background-color: var(--uaa-red);
+  color: #ffffff;
+}
+
+/* =========================================================
+   Carga Rápida por Semestre (Módulo 5)
+   ========================================================= */
+.quick-load-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.quick-semesters-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.quick-semester-card {
+  overflow: hidden;
+}
+
+.quick-semester-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  background-color: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.quick-semester-card__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink-strong);
+}
+
+.quick-semester-card__title {
+  font-family: var(--font-heading);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-strong);
+}
+
+.quick-semester-card__meta {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.quick-load-table td {
+  padding: 9px 12px;
+}
+
+.quick-load-row--dirty {
+  background-color: #fffbeb !important;
+}
+
+.quick-input {
+  min-height: 34px;
+  padding: 5px 8px;
+  font-size: 13px;
+}
+
+.quick-existing-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.quick-row-feedback {
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.quick-row-feedback--ok {
+  color: var(--success);
+}
+
+.quick-row-feedback--err {
+  color: var(--danger);
+}
+
+/* =========================================================
+   Filtros Rápidos & Resumen Habilitadas (Módulo 6)
+   ========================================================= */
+.malla-quick-filters-card {
+  padding: 14px 16px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.malla-quick-filters-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.malla-quick-filters__pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.malla-quick-filters__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  margin-right: 2px;
+}
+
+.malla-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 11px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease,
+    color 0.14s ease;
+}
+
+.malla-filter-pill:hover {
+  background-color: var(--bg-hover);
+}
+
+.malla-filter-pill--highlight {
+  border-color: #f59e0b;
+  background-color: #fffbeb;
+  color: #92400e;
+}
+
+.malla-filter-pill--active {
+  background-color: var(--uaa-red);
+  border-color: var(--uaa-red);
+  color: #ffffff;
+}
+
+.malla-filter-pill--active:hover {
+  background-color: var(--uaa-red-hover);
+}
+
+.malla-filter-pill__count {
+  padding: 1px 6px;
+  border-radius: var(--radius-full);
+  background-color: rgba(15, 23, 42, 0.08);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.malla-filter-pill--active .malla-filter-pill__count {
+  background-color: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+
+.malla-habilitadas-summary {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  border-left: 3px solid #d97706;
+  border-radius: var(--radius-sm);
+  padding: 10px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.malla-habilitadas-summary__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.malla-habilitadas-summary__title {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.malla-habilitadas-summary__empty {
+  font-size: 12.5px;
+  color: #92400e;
+}
+
+.malla-habilitadas-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.malla-hab-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid #fcd34d;
+  background-color: #ffffff;
+  color: var(--ink-strong);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.malla-hab-chip:hover {
+  border-color: #d97706;
+  background-color: #fef3c7;
+}
+
+.malla-hab-chip--active {
+  border-color: var(--uaa-red);
+  box-shadow: 0 0 0 2px rgba(166, 28, 28, 0.18);
+}
+
+.malla-hab-chip__sem {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.malla-hab-chip__code {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 11.5px;
+}
+
+.malla-hab-chip__cr {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.malla-legend--compact {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-color);
+}
+
+/* =========================================================
    Estilos Profesionales de Impresión / Exportación a PDF
    ========================================================= */
 @media print {

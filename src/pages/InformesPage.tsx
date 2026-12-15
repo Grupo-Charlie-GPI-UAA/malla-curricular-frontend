@@ -29,7 +29,7 @@ import type {
   PlanEstudio,
 } from '../types/models';
 import { downloadCsvFile } from '../utils/csvExport';
-import { getUserPermissions } from '../utils/permissions';
+import { getPermissions } from '../utils/permissions';
 
 type ReportTab = 'malla' | 'avance' | 'oferta';
 
@@ -85,17 +85,20 @@ interface ReportLoadedState {
 export function InformesPage() {
   const { usuario } = useAuth();
   const toast = useToast();
-  const permissions = getUserPermissions(usuario);
+  const permissions = getPermissions(usuario);
 
   const { estudiantes, loading: loadingEstudiantes } = useEstudiantesCatalog({
+    enabled: permissions.canSeeInformeAvance,
     isEstudiante: permissions.isEstudiante,
     canAccessUsuarios: permissions.canAccessUsuarios,
+    canSeeHistorial: permissions.canSeeHistorial,
     currentUser: usuario,
   });
 
   const [selectedTab, setSelectedTab] = useState<ReportTab>('malla');
   const activeTab: ReportTab =
-    selectedTab === 'oferta' && !permissions.canSeeResumenOferta
+    (selectedTab === 'oferta' && !permissions.canSeeInformeOferta) ||
+    (selectedTab === 'avance' && !permissions.canSeeInformeAvance)
       ? 'malla'
       : selectedTab;
 
@@ -536,18 +539,20 @@ export function InformesPage() {
           <span>1. Malla Curricular y Prerrequisitos</span>
         </button>
 
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'avance'}
-          className={`report-tab ${activeTab === 'avance' ? 'report-tab--active' : ''}`}
-          onClick={() => setSelectedTab('avance')}
-        >
-          <GraduationCap size={16} />
-          <span>2. Avance Curricular del Estudiante</span>
-        </button>
+        {permissions.canSeeInformeAvance && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'avance'}
+            className={`report-tab ${activeTab === 'avance' ? 'report-tab--active' : ''}`}
+            onClick={() => setSelectedTab('avance')}
+          >
+            <GraduationCap size={16} />
+            <span>Avance Curricular del Estudiante</span>
+          </button>
+        )}
 
-        {permissions.canSeeResumenOferta && (
+        {permissions.canSeeInformeOferta && (
           <button
             type="button"
             role="tab"
@@ -556,7 +561,7 @@ export function InformesPage() {
             onClick={() => setSelectedTab('oferta')}
           >
             <Building2 size={16} />
-            <span>3. Resumen de Oferta Académica UAA</span>
+            <span>Resumen de Oferta Académica UAA</span>
           </button>
         )}
       </div>

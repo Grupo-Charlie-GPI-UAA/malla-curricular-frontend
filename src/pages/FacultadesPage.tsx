@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Building2,
+  GraduationCap,
   Pencil,
   Plus,
   RefreshCw,
@@ -14,7 +16,7 @@ import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import { facultadesService } from '../services/endpoints';
 import type { Facultad } from '../types/models';
-import { getUserPermissions } from '../utils/permissions';
+import { getPermissions } from '../utils/permissions';
 
 interface FacultadFormState {
   codigo: string;
@@ -30,7 +32,7 @@ const EMPTY_FORM: FacultadFormState = {
 
 export function FacultadesPage() {
   const { usuario } = useAuth();
-  const { canWriteAcademic } = getUserPermissions(usuario);
+  const { canWriteEstructura: canWriteAcademic } = getPermissions(usuario);
 
   const toast = useToast();
   const [facultades, setFacultades] = useState<Facultad[]>([]);
@@ -249,9 +251,7 @@ export function FacultadesPage() {
                   <th>Código</th>
                   <th>Nombre de la Facultad</th>
                   <th>Estado</th>
-                  {canWriteAcademic && (
-                    <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
-                  )}
+                  <th style={{ width: 220, textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -272,30 +272,40 @@ export function FacultadesPage() {
                         {fac.activo ? 'Activa' : 'Inactiva'}
                       </span>
                     </td>
-                    {canWriteAcademic && (
-                      <td style={{ textAlign: 'right' }}>
-                        <div className="table-actions">
-                          <button
-                            type="button"
-                            className="btn-icon btn-icon--edit"
-                            onClick={() => openEdit(fac)}
-                            title="Editar facultad"
-                            aria-label={`Editar facultad ${fac.nombre}`}
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-icon btn-icon--delete"
-                            onClick={() => setDeleteTarget(fac)}
-                            title="Eliminar facultad"
-                            aria-label={`Eliminar facultad ${fac.nombre}`}
-                          >
-                            <Trash2 size={15} />
-                          </button>
-                        </div>
-                      </td>
-                    )}
+                    <td style={{ textAlign: 'right' }}>
+                      <div className="table-actions">
+                        <Link
+                          to={`/carreras?facultadId=${fac.id}`}
+                          className="btn btn--secondary btn--sm"
+                          title={`Ver carreras de ${fac.nombre}`}
+                        >
+                          <GraduationCap size={14} />
+                          <span>Ver carreras</span>
+                        </Link>
+                        {canWriteAcademic && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn-icon btn-icon--edit"
+                              onClick={() => openEdit(fac)}
+                              title="Editar facultad"
+                              aria-label={`Editar facultad ${fac.nombre}`}
+                            >
+                              <Pencil size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              className="btn-icon btn-icon--delete"
+                              onClick={() => setDeleteTarget(fac)}
+                              title="Eliminar facultad"
+                              aria-label={`Eliminar facultad ${fac.nombre}`}
+                            >
+                              <Trash2 size={15} />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

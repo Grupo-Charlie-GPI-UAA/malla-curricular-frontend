@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  Eye,
+  Lock,
   Pencil,
   Plus,
   RefreshCw,
@@ -12,19 +14,60 @@ import { Modal } from '../components/Modal';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import { rolesService } from '../services/endpoints';
-import type { Rol } from '../types/models';
+import type {
+  PermissionLevel,
+  PermissionModuleKey,
+  Rol,
+  RolePermissionsMap,
+} from '../types/models';
+import {
+  EMPTY_PERMISSIONS_MAP,
+  isSystemRole,
+  PERMISSION_MODULES,
+  resolveRolePermissions,
+} from '../utils/permissions';
 
 interface RolFormState {
   nombre: string;
   descripcion: string;
   activo: boolean;
+  permisos: RolePermissionsMap;
 }
 
 const EMPTY_FORM: RolFormState = {
   nombre: '',
   descripcion: '',
   activo: true,
+  permisos: { ...EMPTY_PERMISSIONS_MAP },
 };
+
+const LEVEL_LABELS: Record<PermissionLevel, string> = {
+  NONE: 'Sin acceso',
+  READ: 'Solo lectura',
+  WRITE: 'Gestión',
+};
+
+const LEVEL_SHORT: Record<PermissionLevel, string> = {
+  NONE: 'Sin acceso',
+  READ: 'Lectura',
+  WRITE: 'Gestión',
+};
+
+const MODULE_SHORT_LABELS: Record<PermissionModuleKey, string> = {
+  usuarios: 'Usuarios',
+  estructura: 'Estructura',
+  asignaturas: 'Asignaturas',
+  prerrequisitos: 'Prerreq.',
+  historial: 'Historial',
+  malla_dinamica: 'Malla Din.',
+  informes: 'Informes',
+};
+
+function getLevelBadgeClass(level: PermissionLevel): string {
+  if (level === 'WRITE') return 'badge--primary';
+  if (level === 'READ') return 'badge--success';
+  return 'badge--neutral';
+}
 
 export function RolesPage() {
   const toast = useToast();
@@ -37,6 +80,8 @@ export function RolesPage() {
   const [editing, setEditing] = useState<Rol | null>(null);
   const [form, setForm] = useState<RolFormState>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+
+  const [viewingRol, setViewingRol] = useState<Rol | null>(null);
 
   const [deleteTarget, setDeleteTarget] = useState<Rol | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -89,18 +134,41 @@ export function RolesPage() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm(EMPTY_FORM);
+    setForm({
+      ...EMPTY_FORM,
+      permisos: { ...EMPTY_PERMISSIONS_MAP },
+    });
     setModalOpen(true);
   };
 
   const openEdit = (rol: Rol) => {
+    if (isSystemRole(rol)) {
+      toast.info(
+        'Los roles base del sistema están bloqueados para edición. Puede consultar sus permisos con el botón "Ver permisos".',
+      );
+      return;
+    }
     setEditing(rol);
     setForm({
       nombre: rol.nombre,
       descripcion: rol.descripcion ?? '',
       activo: rol.activo,
+      permisos: resolveRolePermissions(rol),
     });
     setModalOpen(true);
+  };
+
+  const setModulePermission = (
+    moduleKey: PermissionModuleKey,
+    level: PermissionLevel,
+  ) => {
+    setForm((prev) => ({
+      ...prev,
+      permisos: {
+        ...prev.permisos,
+        [moduleKey]: level,
+      },
+    }));
   };
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
@@ -113,9 +181,10 @@ export function RolesPage() {
     setSaving(true);
     try {
       const payload = {
-        nombre: form.nombre.trim(),
+        nombre: form.nombre.trim().toUpperCase(),
         descripcion: form.descripcion.trim() || undefined,
         activo: form.activo,
+        permisos: form.permisos,
       };
       if (editing) {
         await rolesService.update(editing.id, payload);
@@ -135,6 +204,11 @@ export function RolesPage() {
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    if (isSystemRole(deleteTarget)) {
+      toast.warning('No se puede eliminar un rol base del sistema.');
+      setDeleteTarget(null);
+      return;
+    }
     setDeleting(true);
     try {
       await rolesService.remove(deleteTarget.id);
@@ -148,13 +222,20 @@ export function RolesPage() {
     }
   };
 
+  const viewingPermissions = useMemo(
+    () => (viewingRol ? resolveRolePermissions(viewingRol) : null),
+    [viewingRol],
+  );
+
   return (
     <div>
       <div className="page-header">
         <div>
           <h1 className="page-header__title">Gestor de Roles</h1>
           <p className="page-header__subtitle">
-            Administración de perfiles de acceso y permisos institucionales.
+            Administración de perfiles institucionales. Los 5 roles base están
+            protegidos; puede crear roles personalizados con permisos granulares
+            por módulo.
           </p>
         </div>
         <div className="page-header__actions">
@@ -232,68 +313,123 @@ export function RolesPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>ID</th>
-                  <th>Nombre del Rol</th>
+                  <th>Rol</th>
                   <th>Descripción</th>
+                  <th>Resumen de Permisos</th>
                   <th>Estado</th>
-                  <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  <th style={{ width: 170, textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((rol) => (
-                  <tr key={rol.id}>
-                    <td>#{rol.id}</td>
-                    <td>
-                      <span className="code-chip">{rol.nombre}</span>
-                    </td>
-                    <td>{rol.descripcion || '—'}</td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          rol.activo ? 'badge--success' : 'badge--danger'
-                        }`}
-                      >
-                        {rol.activo ? 'Activo' : 'Inactivo'}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
-                      <div className="table-actions">
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--edit"
-                          onClick={() => openEdit(rol)}
-                          title="Editar rol"
-                          aria-label={`Editar rol ${rol.nombre}`}
+                {filtered.map((rol) => {
+                  const locked = isSystemRole(rol);
+                  const perms = resolveRolePermissions(rol);
+                  const enabledModules = PERMISSION_MODULES.filter(
+                    (m) => perms[m.key] !== 'NONE',
+                  );
+
+                  return (
+                    <tr key={rol.id}>
+                      <td>
+                        <div className="role-name-cell">
+                          <span className="code-chip">{rol.nombre}</span>
+                          {locked ? (
+                            <span className="badge badge--warning">
+                              <Lock size={11} />
+                              Sistema (Bloqueado)
+                            </span>
+                          ) : (
+                            <span className="badge badge--neutral">
+                              Personalizado
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td>{rol.descripcion || '—'}</td>
+                      <td>
+                        {enabledModules.length === 0 ? (
+                          <span className="report-muted">
+                            Sin módulos habilitados
+                          </span>
+                        ) : (
+                          <div className="role-perms-summary">
+                            {enabledModules.map((mod) => (
+                              <span
+                                key={mod.key}
+                                className={`badge ${getLevelBadgeClass(perms[mod.key])}`}
+                                title={`${mod.label}: ${LEVEL_LABELS[perms[mod.key]]}`}
+                              >
+                                {MODULE_SHORT_LABELS[mod.key]}:{' '}
+                                {LEVEL_SHORT[perms[mod.key]]}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            rol.activo ? 'badge--success' : 'badge--danger'
+                          }`}
                         >
-                          <Pencil size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-icon btn-icon--delete"
-                          onClick={() => setDeleteTarget(rol)}
-                          title="Eliminar rol"
-                          aria-label={`Eliminar rol ${rol.nombre}`}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          {rol.activo ? 'Activo' : 'Inactivo'}
+                        </span>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
+                        <div className="table-actions">
+                          <button
+                            type="button"
+                            className="btn-icon"
+                            onClick={() => setViewingRol(rol)}
+                            title="Ver permisos del rol"
+                            aria-label={`Ver permisos de ${rol.nombre}`}
+                          >
+                            <Eye size={15} />
+                          </button>
+
+                          {!locked && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn-icon btn-icon--edit"
+                                onClick={() => openEdit(rol)}
+                                title="Editar rol personalizado"
+                                aria-label={`Editar rol ${rol.nombre}`}
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-icon btn-icon--delete"
+                                onClick={() => setDeleteTarget(rol)}
+                                title="Eliminar rol personalizado"
+                                aria-label={`Eliminar rol ${rol.nombre}`}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
 
+      {/* Modal de creación / edición de rol personalizado */}
       <Modal
         isOpen={modalOpen}
-        title={editing ? 'Editar Rol' : 'Nuevo Rol'}
+        title={editing ? 'Editar Rol Personalizado' : 'Nuevo Rol Personalizado'}
         subtitle={
           editing
-            ? `Modificando rol #${editing.id}`
-            : 'Complete los datos para registrar un nuevo rol en el sistema.'
+            ? `Modificando rol #${editing.id} (${editing.nombre})`
+            : 'Defina los datos del rol y configure el nivel de acceso para cada uno de los 7 módulos.'
         }
+        size="lg"
         onClose={() => !saving && setModalOpen(false)}
         footer={
           <>
@@ -314,13 +450,13 @@ export function RolesPage() {
               {saving
                 ? 'Guardando...'
                 : editing
-                  ? 'Actualizar'
+                  ? 'Actualizar Rol'
                   : 'Guardar Rol'}
             </button>
           </>
         }
       >
-        <form id="rol-form" className="form-grid form-grid--1" onSubmit={handleSubmit}>
+        <form id="rol-form" className="form-grid" onSubmit={handleSubmit}>
           <div className="form-group">
             <label className="form-label" htmlFor="rol-nombre">
               Nombre del rol <span className="form-label__req">*</span>
@@ -329,7 +465,7 @@ export function RolesPage() {
               id="rol-nombre"
               type="text"
               className="form-control"
-              placeholder="Ej.: ADMIN, DIRECTOR, ESTUDIANTE"
+              placeholder="Ej.: DIRECTOR_CARRERA, AUDITOR"
               maxLength={50}
               value={form.nombre}
               onChange={(e) => setForm({ ...form, nombre: e.target.value })}
@@ -337,23 +473,7 @@ export function RolesPage() {
             />
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="rol-descripcion">
-              Descripción
-            </label>
-            <textarea
-              id="rol-descripcion"
-              className="form-control"
-              placeholder="Describa el alcance y permisos del rol..."
-              maxLength={255}
-              value={form.descripcion}
-              onChange={(e) =>
-                setForm({ ...form, descripcion: e.target.value })
-              }
-            />
-          </div>
-
-          <div className="form-group">
+          <div className="form-group" style={{ justifyContent: 'flex-end' }}>
             <label className="form-checkbox">
               <input
                 type="checkbox"
@@ -363,13 +483,129 @@ export function RolesPage() {
               <span>Rol activo en el sistema</span>
             </label>
           </div>
+
+          <div className="form-group form-group--full">
+            <label className="form-label" htmlFor="rol-descripcion">
+              Descripción
+            </label>
+            <textarea
+              id="rol-descripcion"
+              className="form-control"
+              placeholder="Describa el alcance y responsabilidades de este perfil..."
+              maxLength={255}
+              value={form.descripcion}
+              onChange={(e) =>
+                setForm({ ...form, descripcion: e.target.value })
+              }
+            />
+          </div>
+
+          <div className="form-group form-group--full">
+            <div className="role-matrix-header">
+              <span className="form-label">
+                Matriz de Permisos por Módulo (7 Módulos)
+              </span>
+              <span className="form-hint">
+                Malla Dinámica e Informes son módulos de consulta (solo admiten
+                Sin acceso o Solo lectura).
+              </span>
+            </div>
+
+            <div className="role-matrix">
+              {PERMISSION_MODULES.map((mod) => {
+                const currentLevel = form.permisos[mod.key];
+                const options: PermissionLevel[] = mod.readOnlyOnly
+                  ? ['NONE', 'READ']
+                  : ['NONE', 'READ', 'WRITE'];
+
+                return (
+                  <div key={mod.key} className="role-matrix__row">
+                    <div className="role-matrix__info">
+                      <div className="role-matrix__title">{mod.label}</div>
+                      <div className="role-matrix__desc">{mod.description}</div>
+                    </div>
+
+                    <div
+                      className="role-matrix__controls"
+                      role="radiogroup"
+                      aria-label={`Permiso para ${mod.label}`}
+                    >
+                      {options.map((level) => {
+                        const isSelected = currentLevel === level;
+                        return (
+                          <button
+                            key={level}
+                            type="button"
+                            className={`role-perm-btn ${
+                              isSelected
+                                ? `role-perm-btn--active role-perm-btn--${level.toLowerCase()}`
+                                : ''
+                            }`}
+                            onClick={() => setModulePermission(mod.key, level)}
+                            aria-pressed={isSelected}
+                          >
+                            {LEVEL_LABELS[level]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </form>
+      </Modal>
+
+      {/* Modal de consulta de permisos (solo lectura) */}
+      <Modal
+        isOpen={Boolean(viewingRol)}
+        title={
+          viewingRol ? `Permisos del Rol: ${viewingRol.nombre}` : 'Permisos'
+        }
+        subtitle={
+          viewingRol
+            ? isSystemRole(viewingRol)
+              ? 'Rol base del sistema (bloqueado para edición y eliminación).'
+              : viewingRol.descripcion || 'Rol personalizado configurable.'
+            : undefined
+        }
+        size="md"
+        onClose={() => setViewingRol(null)}
+        footer={
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={() => setViewingRol(null)}
+          >
+            Cerrar
+          </button>
+        }
+      >
+        {viewingRol && viewingPermissions && (
+          <div className="role-matrix">
+            {PERMISSION_MODULES.map((mod) => {
+              const level = viewingPermissions[mod.key];
+              return (
+                <div key={mod.key} className="role-matrix__row">
+                  <div className="role-matrix__info">
+                    <div className="role-matrix__title">{mod.label}</div>
+                    <div className="role-matrix__desc">{mod.description}</div>
+                  </div>
+                  <span className={`badge ${getLevelBadgeClass(level)}`}>
+                    {LEVEL_LABELS[level]}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </Modal>
 
       <ConfirmDialog
         isOpen={Boolean(deleteTarget)}
         title="Confirmar eliminación de rol"
-        message={`¿Está seguro de que desea eliminar el rol "${deleteTarget?.nombre ?? ''}"? Esta acción no se puede deshacer.`}
+        message={`¿Está seguro de que desea eliminar el rol personalizado "${deleteTarget?.nombre ?? ''}"? Esta acción no se puede deshacer.`}
         loading={deleting}
         onConfirm={() => void handleDelete()}
         onCancel={() => setDeleteTarget(null)}

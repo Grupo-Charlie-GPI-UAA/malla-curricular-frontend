@@ -1,10 +1,10 @@
-
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   BookOpen,
   CalendarDays,
   Eye,
   GraduationCap,
+  Layers,
   Search,
   X,
   Plus,
@@ -13,10 +13,12 @@ import {
   Upload,
   RefreshCw,
 } from 'lucide-react';
+import { CargaRapidaSemestre } from '../components/historial/CargaRapidaSemestre';
 import { Modal } from '../components/Modal';
 import { useAuth } from '../context/authContextStore';
 import {
   asignaturasService,
+  carrerasService,
   historialAcademicoService,
   planesEstudioService,
   usuariosService,
@@ -24,7 +26,11 @@ import {
   type HistorialAcademico,
   type ImportarHistorialResponse,
 } from '../services/endpoints';
-import { getUserPermissions } from '../utils/permissions';
+import {
+  getPermissions,
+  normalizeRoleName,
+  ROLES,
+} from '../utils/permissions';
 
 interface HistorialEstudiante {
   id: number;
@@ -123,9 +129,12 @@ function formatearPeriodo(periodo: string): string {
 
 export function HistorialAcademicoPage() {
   const { usuario } = useAuth();
-  const { canAccessUsuarios, canWriteAcademic } = getUserPermissions(usuario);
+  const { canAccessUsuarios, canWriteHistorial } = getPermissions(usuario);
 
-  const puedeEditar = canWriteAcademic;
+  const puedeEditar = canWriteHistorial;
+  const [vistaActiva, setVistaActiva] = useState<'registrado' | 'carga-rapida'>(
+    'registrado',
+  );
 
   const [registros, setRegistros] = useState<HistorialAcademico[]>([]);
   const [usuarios, setUsuarios] = useState<
@@ -133,6 +142,9 @@ export function HistorialAcademicoPage() {
   >([]);
   const [asignaturas, setAsignaturas] = useState<
     Awaited<ReturnType<typeof asignaturasService.getAll>>
+  >([]);
+  const [carreras, setCarreras] = useState<
+    Awaited<ReturnType<typeof carrerasService.getAll>>
   >([]);
   const [planes, setPlanes] = useState<
     Awaited<ReturnType<typeof planesEstudioService.getAll>>
@@ -162,13 +174,19 @@ export function HistorialAcademicoPage() {
   const cargarDatos = async () => {
     setLoading(true);
     try {
-      const [historialRes, usuariosRes, asignaturasRes, planesRes] =
-        await Promise.allSettled([
-          historialAcademicoService.getAll(),
-          canAccessUsuarios ? usuariosService.getAll() : Promise.resolve([]),
-          asignaturasService.getAll(),
-          planesEstudioService.getAll(),
-        ]);
+      const [
+        historialRes,
+        usuariosRes,
+        asignaturasRes,
+        carrerasRes,
+        planesRes,
+      ] = await Promise.allSettled([
+        historialAcademicoService.getAll(),
+        canAccessUsuarios ? usuariosService.getAll() : Promise.resolve([]),
+        asignaturasService.getAll(),
+        carrerasService.getAll(),
+        planesEstudioService.getAll(),
+      ]);
 
       if (historialRes.status === 'rejected') {
         setError(obtenerMensajeError(historialRes.reason));
@@ -183,6 +201,9 @@ export function HistorialAcademicoPage() {
       }
       if (asignaturasRes.status === 'fulfilled') {
         setAsignaturas(asignaturasRes.value);
+      }
+      if (carrerasRes.status === 'fulfilled') {
+        setCarreras(carrerasRes.value);
       }
       if (planesRes.status === 'fulfilled') {
         setPlanes(planesRes.value);
@@ -199,29 +220,41 @@ export function HistorialAcademicoPage() {
       historialAcademicoService.getAll(),
       canAccessUsuarios ? usuariosService.getAll() : Promise.resolve([]),
       asignaturasService.getAll(),
+      carrerasService.getAll(),
       planesEstudioService.getAll(),
     ])
-      .then(([historialRes, usuariosRes, asignaturasRes, planesRes]) => {
-        if (!activo) return;
+      .then(
+        ([
+          historialRes,
+          usuariosRes,
+          asignaturasRes,
+          carrerasRes,
+          planesRes,
+        ]) => {
+          if (!activo) return;
 
-        if (historialRes.status === 'rejected') {
-          setError(obtenerMensajeError(historialRes.reason));
-          return;
-        }
+          if (historialRes.status === 'rejected') {
+            setError(obtenerMensajeError(historialRes.reason));
+            return;
+          }
 
-        setError('');
-        setRegistros(historialRes.value);
+          setError('');
+          setRegistros(historialRes.value);
 
-        if (usuariosRes.status === 'fulfilled') {
-          setUsuarios(usuariosRes.value);
-        }
-        if (asignaturasRes.status === 'fulfilled') {
-          setAsignaturas(asignaturasRes.value);
-        }
-        if (planesRes.status === 'fulfilled') {
-          setPlanes(planesRes.value);
-        }
-      })
+          if (usuariosRes.status === 'fulfilled') {
+            setUsuarios(usuariosRes.value);
+          }
+          if (asignaturasRes.status === 'fulfilled') {
+            setAsignaturas(asignaturasRes.value);
+          }
+          if (carrerasRes.status === 'fulfilled') {
+            setCarreras(carrerasRes.value);
+          }
+          if (planesRes.status === 'fulfilled') {
+            setPlanes(planesRes.value);
+          }
+        },
+      )
       .finally(() => {
         if (activo) {
           setLoading(false);
@@ -427,23 +460,59 @@ export function HistorialAcademicoPage() {
   };
 
   const usuariosDisponibles = useMemo(() => {
+    const mapa = new Map<
+      number,
+      { id: number; nombre_completo: string; ci: string }
+    >();
+
+    // QA-11: si la lista proviene de /api/usuarios, filtrar estrictamente a rol ESTUDIANTE
     if (usuarios.length > 0) {
-      return usuarios.map((u) => ({
-        id: u.id,
-        nombre_completo: u.nombre_completo,
-        ci: u.ci,
-      }));
+      usuarios
+        .filter((u) => normalizeRoleName(u.rol?.nombre) === ROLES.ESTUDIANTE)
+        .forEach((u) => {
+          mapa.set(u.id, {
+            id: u.id,
+            nombre_completo: u.nombre_completo,
+            ci: u.ci,
+          });
+        });
     }
-    return estudiantes.map((e) => ({
-      id: e.id,
-      nombre_completo: e.nombre,
-      ci: e.ci,
-    }));
+
+    // Respaldo con los estudiantes presentes en el historial (útil para COORDINADOR sin acceso a /usuarios)
+    estudiantes.forEach((e) => {
+      if (!mapa.has(e.id)) {
+        mapa.set(e.id, {
+          id: e.id,
+          nombre_completo: e.nombre,
+          ci: e.ci,
+        });
+      }
+    });
+
+    return Array.from(mapa.values()).sort((a, b) =>
+      a.nombre_completo.localeCompare(b.nombre_completo, 'es'),
+    );
   }, [usuarios, estudiantes]);
+
+  const carrerasMap = useMemo(() => {
+    const map = new Map<number, string>();
+    carreras.forEach((c) => map.set(c.id, c.nombre));
+    return map;
+  }, [carreras]);
+
+  const formatearEtiquetaPlan = (plan: (typeof planes)[number]) => {
+    const nombreCarrera =
+      plan.carrera?.nombre ?? carrerasMap.get(plan.carrera_id);
+    return nombreCarrera
+      ? `${nombreCarrera} — ${plan.nombre_plan}`
+      : plan.nombre_plan;
+  };
 
   const planesDisponibles = planes.filter(
     (plan) => plan.vigente || plan.id === Number(formulario.plan_estudio_id),
   );
+
+  const tabActiva = puedeEditar ? vistaActiva : 'registrado';
 
   return (
     <div>
@@ -451,8 +520,8 @@ export function HistorialAcademicoPage() {
         <div>
           <h1 className="page-header__title">Historial Académico</h1>
           <p className="page-header__subtitle">
-            Consulta de la trayectoria académica y el rendimiento de los
-            estudiantes.
+            Consulta de la trayectoria académica, registro individual, carga
+            rápida por semestre e importación JSON.
           </p>
         </div>
 
@@ -467,105 +536,150 @@ export function HistorialAcademicoPage() {
         </button>
       </div>
 
-      {error && (
+      {puedeEditar && (
         <div
-          role="alert"
-          style={{
-            padding: 12,
-            marginBottom: 16,
-            borderRadius: 8,
-            background: '#fee2e2',
-            color: '#991b1b',
-          }}
+          className="report-tabs"
+          role="tablist"
+          aria-label="Vistas del Historial Académico"
         >
-          {error}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tabActiva === 'registrado'}
+            className={`report-tab ${
+              tabActiva === 'registrado' ? 'report-tab--active' : ''
+            }`}
+            onClick={() => setVistaActiva('registrado')}
+          >
+            <BookOpen size={16} />
+            <span>Historial Registrado</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tabActiva === 'carga-rapida'}
+            className={`report-tab ${
+              tabActiva === 'carga-rapida' ? 'report-tab--active' : ''
+            }`}
+            onClick={() => setVistaActiva('carga-rapida')}
+          >
+            <Layers size={16} />
+            <span>Carga Rápida por Semestre</span>
+          </button>
         </div>
       )}
 
-      {mensaje && (
-        <div
-          role="status"
-          style={{
-            padding: 12,
-            marginBottom: 16,
-            borderRadius: 8,
-            background: '#dcfce7',
-            color: '#166534',
-          }}
-        >
-          {mensaje}
-        </div>
-      )}
+      {tabActiva === 'carga-rapida' && puedeEditar ? (
+        <CargaRapidaSemestre
+          estudiantes={usuariosDisponibles}
+          carreras={carreras}
+          planes={planes}
+          registros={registros}
+          onRefreshHistorial={cargarDatos}
+        />
+      ) : (
+        <>
+          {error && (
+            <div
+              role="alert"
+              style={{
+                padding: 12,
+                marginBottom: 16,
+                borderRadius: 8,
+                background: '#fee2e2',
+                color: '#991b1b',
+              }}
+            >
+              {error}
+            </div>
+          )}
 
-      {resultadoImportacion && resultadoImportacion.rechazados.length > 0 && (
-        <div
-          style={{
-            padding: 14,
-            marginBottom: 16,
-            borderRadius: 8,
-            background: '#fef3c7',
-            color: '#92400e',
-          }}
-        >
-          <strong>Registros rechazados:</strong>
-          <ul>
-            {resultadoImportacion.rechazados.map((item, index) => (
-              <li key={`${item.fila}-${index}`}>
-                Fila {item.fila}: {item.motivo}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+          {mensaje && (
+            <div
+              role="status"
+              style={{
+                padding: 12,
+                marginBottom: 16,
+                borderRadius: 8,
+                background: '#dcfce7',
+                color: '#166534',
+              }}
+            >
+              {mensaje}
+            </div>
+          )}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
-          gap: 16,
-          marginBottom: 20,
-        }}
-      >
-        <div className="card" style={{ padding: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <GraduationCap size={22} />
-            <span>Estudiantes</span>
+          {resultadoImportacion &&
+            resultadoImportacion.rechazados.length > 0 && (
+              <div
+                style={{
+                  padding: 14,
+                  marginBottom: 16,
+                  borderRadius: 8,
+                  background: '#fef3c7',
+                  color: '#92400e',
+                }}
+              >
+                <strong>Registros rechazados:</strong>
+                <ul>
+                  {resultadoImportacion.rechazados.map((item, index) => (
+                    <li key={`${item.fila}-${index}`}>
+                      Fila {item.fila}: {item.motivo}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+              gap: 16,
+              marginBottom: 20,
+            }}
+          >
+            <div className="card" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <GraduationCap size={22} />
+                <span>Estudiantes</span>
+              </div>
+              <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
+                {totales.estudiantes}
+              </h2>
+            </div>
+
+            <div className="card" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <BookOpen size={22} />
+                <span>Materias aprobadas</span>
+              </div>
+              <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
+                {totales.aprobadas}
+              </h2>
+            </div>
+
+            <div className="card" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <CalendarDays size={22} />
+                <span>Materias en curso</span>
+              </div>
+              <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
+                {totales.enCurso}
+              </h2>
+            </div>
+
+            <div className="card" style={{ padding: 18 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <X size={22} />
+                <span>Materias reprobadas</span>
+              </div>
+              <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
+                {totales.reprobadas}
+              </h2>
+            </div>
           </div>
-          <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
-            {totales.estudiantes}
-          </h2>
-        </div>
-
-        <div className="card" style={{ padding: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <BookOpen size={22} />
-            <span>Materias aprobadas</span>
-          </div>
-          <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
-            {totales.aprobadas}
-          </h2>
-        </div>
-
-        <div className="card" style={{ padding: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <CalendarDays size={22} />
-            <span>Materias en curso</span>
-          </div>
-          <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
-            {totales.enCurso}
-          </h2>
-        </div>
-
-        <div className="card" style={{ padding: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <X size={22} />
-            <span>Materias reprobadas</span>
-          </div>
-          <h2 style={{ margin: '12px 0 0', fontSize: 26 }}>
-            {totales.reprobadas}
-          </h2>
-        </div>
-      </div>
 
       <div className="card">
         <div
@@ -729,6 +843,8 @@ export function HistorialAcademicoPage() {
           </div>
         )}
       </div>
+        </>
+      )}
 
       {selected && (
         <Modal
@@ -919,7 +1035,7 @@ export function HistorialAcademicoPage() {
                   <option value="">Seleccionar plan</option>
                   {planesDisponibles.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.nombre_plan}
+                      {formatearEtiquetaPlan(item)}
                     </option>
                   ))}
                 </select>

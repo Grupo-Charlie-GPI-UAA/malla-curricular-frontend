@@ -14,7 +14,7 @@ import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import { asignaturasService } from '../services/endpoints';
 import type { Asignatura } from '../types/models';
-import { getUserPermissions } from '../utils/permissions';
+import { getPermissions } from '../utils/permissions';
 
 interface AsignaturaFormState {
   codigo: string;
@@ -34,7 +34,7 @@ const EMPTY_FORM: AsignaturaFormState = {
 
 export function AsignaturasPage() {
   const { usuario } = useAuth();
-  const { canWriteAcademic } = getUserPermissions(usuario);
+  const { canWriteAsignaturas: canWriteAcademic } = getPermissions(usuario);
 
   const toast = useToast();
   const [asignaturas, setAsignaturas] = useState<Asignatura[]>([]);

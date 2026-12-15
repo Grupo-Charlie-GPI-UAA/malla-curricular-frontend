@@ -1,14 +1,30 @@
+export type PermissionLevel = 'NONE' | 'READ' | 'WRITE';
+
+export type PermissionModuleKey =
+  | 'usuarios'
+  | 'estructura'
+  | 'asignaturas'
+  | 'prerrequisitos'
+  | 'historial'
+  | 'malla_dinamica'
+  | 'informes';
+
+export type RolePermissionsMap = Record<PermissionModuleKey, PermissionLevel>;
+
 export interface Rol {
   id: number;
   nombre: string;
   descripcion: string | null;
   activo: boolean;
+  es_sistema?: boolean;
+  permisos?: Partial<RolePermissionsMap> | null;
 }
 
 export interface CreateRolPayload {
   nombre: string;
   descripcion?: string;
   activo?: boolean;
+  permisos?: RolePermissionsMap;
 }
 
 export type UpdateRolPayload = Partial<CreateRolPayload>;

@@ -78,44 +78,37 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     modulo: 'Módulo 1 — Control de Acceso',
     titulo: 'Gestor de Roles',
     resumen:
-      'Permite administrar los perfiles o roles de acceso del sistema (por ejemplo: ADMIN, COORDINADOR, ESTUDIANTE). Cada usuario registrado debe pertenecer obligatoriamente a un rol.',
+      'Permite administrar los perfiles de acceso del sistema (exclusivo para el rol ADMIN). Los 5 roles base institucionales (ADMIN, COORDINADOR, SECRETARIA, DOCENTE y ESTUDIANTE) figuran bloqueados como "Sistema (Bloqueado)" para proteger la matriz oficial, mientras que se pueden crear y personalizar roles adicionales definiendo permisos granulares por módulo.',
     secciones: [
       {
-        titulo: 'Consultar y buscar roles',
+        titulo: 'Consultar roles y ver su matriz de permisos',
         pasos: [
-          'Al ingresar a la pantalla se muestra la tabla completa de roles registrados con su nombre, descripción y estado (Activo/Inactivo).',
-          'Escriba en la barra de búsqueda superior para filtrar en tiempo real por nombre o descripción del rol.',
-          'Utilice el selector de estado para ver todos los roles, solo los activos o solo los inactivos.',
+          'La tabla muestra el nombre del rol, si corresponde a un rol de "Sistema (Bloqueado)" o "Personalizado", su descripción, un resumen visual de módulos habilitados y su estado.',
+          'Utilice el botón "Ver permisos" (ícono de ojo) en cualquier fila para inspeccionar en solo lectura los permisos asignados por módulo, incluidos los 5 roles base bloqueados.',
+          'Use el buscador o el selector de estado para filtrar los roles registrados.',
         ],
       },
       {
-        titulo: 'Crear un nuevo rol',
+        titulo: 'Crear un nuevo rol personalizado',
         pasos: [
-          'Haga clic en el botón "+ Nuevo Rol" ubicado en la esquina superior derecha.',
-          'Complete el campo obligatorio "Nombre del rol" (debe ser único, ej.: COORDINADOR).',
-          'Opcionalmente agregue una "Descripción" explicando las responsabilidades del rol.',
-          'Defina si el rol inicia como "Activo" mediante la casilla correspondiente y haga clic en "Guardar".',
+          'Haga clic en "+ Nuevo Rol" en la esquina superior derecha.',
+          'Ingrese un Nombre único (ej.: AUDITOR, DIRECTOR_CARRERA), una Descripción opcional y su estado Activo.',
+          'En la grilla de 7 módulos, seleccione el nivel de acceso para cada módulo: "Sin acceso", "Solo lectura" o "Gestión" (Malla Dinámica e Informes son de consulta y solo ofrecen Sin acceso o Solo lectura).',
+          'Haga clic en "Guardar Rol" para registrar el perfil personalizado.',
         ],
       },
       {
-        titulo: 'Editar un rol existente',
+        titulo: 'Editar o eliminar un rol personalizado',
         pasos: [
-          'Ubique el rol en la tabla y haga clic en el botón "Editar" (ícono de lápiz).',
-          'Modifique el nombre, la descripción o el estado Activo/Inactivo según necesite.',
-          'Haga clic en "Actualizar" para confirmar los cambios.',
-        ],
-      },
-      {
-        titulo: 'Eliminar un rol',
-        pasos: [
-          'Haga clic en el botón "Eliminar" (ícono de papelera) de la fila correspondiente.',
-          'Lea el cuadro de confirmación y presione "Sí, eliminar" para confirmar la operación.',
-          'Nota: si el rol tiene usuarios asociados, el servidor impedirá su eliminación para proteger la integridad referencial.',
+          'Los roles base del sistema tienen los botones Editar y Eliminar ocultos para impedir alteraciones accidentales.',
+          'En roles personalizados, utilice Editar (ícono de lápiz) para ajustar nombre, estado o la matriz de permisos de los 7 módulos.',
+          'Para quitar un rol personalizado sin usuarios asignados, presione Eliminar (ícono de papelera) y confirme la operación.',
         ],
       },
     ],
     consejos: [
-      'Mantenga nombres de rol breves y claros en mayúsculas (ej. ADMIN, COORDINADOR, SECRETARIA) para facilitar su identificación en el sistema.',
+      'Los 5 roles base del sistema no pueden editarse ni eliminarse; cree un rol personalizado si necesita una combinación distinta de permisos.',
+      'Asigne siempre el principio de mínimo privilegio configurando solo los módulos estrictamente necesarios en cada rol personalizado.',
     ],
   },
 
@@ -124,7 +117,7 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     modulo: 'Módulo 1 — Control de Acceso',
     titulo: 'Gestor de Usuarios',
     resumen:
-      'Permite dar de alta, consultar, modificar y eliminar cuentas de usuario que acceden a la plataforma, asignando a cada persona sus datos identificatorios (CI, correo electrónico), contraseña encriptada y rol institucional.',
+      'Permite dar de alta, consultar y administrar cuentas de usuario institucionales con sus datos identificatorios (CI, correo electrónico), contraseña cifrada y rol asignado. El alcance varía según el rol: ADMIN tiene control total, mientras que SECRETARIA puede registrar usuarios no-ADMIN y editar datos básicos sin modificar el rol ni eliminar cuentas.',
     secciones: [
       {
         titulo: 'Consultar y filtrar usuarios',
@@ -139,30 +132,29 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
         pasos: [
           'Presione el botón "+ Nuevo Usuario".',
           'Ingrese Nombre completo, Cédula de Identidad (CI única), Correo electrónico (único) y una Contraseña de al menos 6 caracteres.',
-          'Seleccione el Rol correspondiente en la lista desplegable y verifique el estado Activo.',
-          'Haga clic en "Guardar" para registrar la cuenta. La contraseña se almacena cifrada en el servidor.',
+          'Seleccione el Rol correspondiente en la lista desplegable (para SECRETARIA la opción ADMIN está restringida) y presione "Guardar Usuario".',
         ],
       },
       {
         titulo: 'Editar un usuario existente',
         pasos: [
           'Presione el botón "Editar" en la fila del usuario deseado.',
-          'Modifique los datos requeridos (nombre, CI, correo, rol o estado).',
-          'El campo "Nueva contraseña" es opcional al editar: déjelo vacío para conservar la contraseña actual, o escriba al menos 6 caracteres si desea cambiarla.',
+          'Modifique los datos básicos requeridos (nombre, CI, correo, contraseña opcional o estado).',
+          'Alcance de Secretaría: al editar una cuenta existente, el selector de Rol permanece bloqueado ya que Secretaría no puede modificar el rol asignado ni editar cuentas ADMIN.',
           'Presione "Actualizar" para guardar los cambios.',
         ],
       },
       {
-        titulo: 'Eliminar un usuario',
+        titulo: 'Eliminar o desactivar un usuario',
         pasos: [
-          'Haga clic en el botón "Eliminar" de la fila correspondiente.',
-          'Confirme la acción en la ventana emergente de seguridad.',
-          'Si prefiere conservar el historial y solo impedir el acceso, edite el usuario y desmarque la casilla "Activo".',
+          'Solo el rol ADMIN (o roles personalizados con gestión completa de usuarios) dispone del botón "Eliminar".',
+          'Si prefiere conservar el historial académico del usuario y solo impedir el acceso, edite la cuenta y desmarque la casilla "Usuario activo".',
         ],
       },
     ],
     consejos: [
       'Tanto la Cédula de Identidad (CI) como el Correo electrónico deben ser únicos en el sistema.',
+      'Si un usuario necesita cambiar de rol (por ejemplo, de ESTUDIANTE a DOCENTE), solicite la operación a un usuario con rol ADMIN.',
     ],
   },
 
@@ -510,46 +502,36 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     modulo: 'Módulo 5 — Historial Académico',
     titulo: 'Historial Académico',
     resumen:
-      'Permite consultar y administrar los registros del historial académico de los estudiantes, incluyendo materias, períodos, calificaciones, estados e intentos.',
+      'Permite consultar y administrar los registros del historial académico de los estudiantes mediante tres modalidades: consulta y registro individual por modal (CRUD), Carga Rápida por Semestre para actualización ágil de todo un semestre e importación masiva mediante archivo JSON.',
     secciones: [
       {
-        titulo: 'Consultar el historial académico',
+        titulo: 'Consultar el historial registrado',
         pasos: [
-          'Al ingresar a la pantalla podrá consultar los registros académicos disponibles.',
-          'Utilice el buscador para localizar los registros de un estudiante.',
-          'Revise la información de estudiante, materia, período, nota, estado e intento.',
+          'En la pestaña "Historial Registrado" visualizará el resumen de estudiantes, materias aprobadas, en curso y reprobadas.',
+          'Use el buscador (nombre, CI o correo) y el filtro por estado para localizar rápidamente a un estudiante.',
+          'Haga clic en el botón de detalle (ícono de ojo) para ver todas las materias cursadas, períodos, calificaciones, intentos y editar o eliminar registros si posee permiso de gestión.',
         ],
       },
       {
-        titulo: 'Registrar un historial académico',
+        titulo: 'Carga Rápida por Semestre (roles con gestión)',
         pasos: [
-          'Utilice la opción para agregar un nuevo registro.',
-          'Complete los datos del estudiante y de la asignatura.',
-          'Indique el período académico, la nota, el estado y el intento correspondiente.',
-          'Verifique los datos antes de guardar.',
+          'Cambie a la pestaña "Carga Rápida por Semestre" en la parte superior.',
+          'Seleccione el Estudiante (filtrado exclusivamente a usuarios con rol ESTUDIANTE), la Carrera, el Plan de Estudio (mostrado como "Carrera — Plan") y el Período por defecto (ej.: 2026-1).',
+          'Despliegue cada bloque de Semestre para ver todas las materias del plan cruzadas contra el historial actual del estudiante.',
+          'Edite inline el Estado, la Nota (0 a 5, opcional) y el Período, y presione "Guardar" en la fila o "Guardar cambios del semestre" para guardar en secuencia todas las filas modificadas respetando las validaciones de prerrequisitos.',
         ],
       },
       {
-        titulo: 'Editar o eliminar un registro',
+        titulo: 'Registro individual por modal e importación JSON',
         pasos: [
-          'Localice el registro que desea modificar.',
-          'Presione Editar y actualice los datos necesarios.',
-          'Para quitar un registro, presione Eliminar y confirme la operación.',
-        ],
-      },
-      {
-        titulo: 'Importar registros',
-        pasos: [
-          'Utilice la opción de importar para seleccionar el archivo JSON correspondiente.',
-          'Verifique que el archivo tenga la estructura esperada.',
-          'Confirme la importación y revise los registros cargados.',
+          'En la pestaña "Historial Registrado", utilice "+ Nuevo registro" para cargar una materia puntual mediante el formulario modal (con selector de estudiantes filtrado y planes identificados con su carrera).',
+          'Para cargas masivas, presione "Seleccionar JSON", elija un archivo con el formato institucional y haga clic en "Importar archivo"; el sistema informará cuántos registros fueron importados y el motivo de cualquier fila rechazada.',
         ],
       },
     ],
     consejos: [
-      'Verifique que el estudiante y la materia correspondan al registro que desea consultar o modificar.',
-      'Revise cuidadosamente el período, la nota, el estado y el número de intento.',
-      'Antes de guardar los cambios, compruebe que la información ingresada sea correcta.',
+      'En la Carga Rápida por Semestre, guarde los semestres en orden ascendente (Semestre 1, luego Semestre 2, etc.) para que las validaciones de correlativas del servidor reconozcan las materias aprobadas.',
+      'El período académico debe seguir siempre el formato AAAA-1 o AAAA-2 (por ejemplo: 2026-1).',
     ],
   },
 
@@ -558,39 +540,36 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     modulo: 'Módulo 6 — Malla Dinámica',
     titulo: 'Malla Curricular Dinámica',
     resumen:
-      'Presenta la malla curricular completa del plan de estudio en columnas horizontales por semestre, integrando el historial académico del estudiante, el estado de cada materia (aprobada, convalidada, en curso, habilitada, reprobada o bloqueada), la cadena interactiva de prerrequisitos y un simulador de materias habilitadas.',
+      'Presenta la malla curricular completa del plan de estudio en columnas horizontales por semestre, integrando el estado de cada materia, el filtro rápido "Solo Habilitadas para inscribir" con el resumen del próximo semestre, la cadena interactiva de prerrequisitos y el simulador de escenarios.',
     secciones: [
       {
         titulo: 'Consultar la malla curricular dinámica',
         pasos: [
-          'Seleccione la Carrera y luego el Plan de Estudio en el panel superior de filtros en cascada.',
-          'Si su rol es distinto a ESTUDIANTE, elija un estudiante en el selector correspondiente para evaluar su avance real (o seleccione la estructura base del plan). Los estudiantes visualizan automáticamente su propio historial.',
-          'Revise los indicadores superiores (KPIs): créditos aprobados sobre el total, porcentaje de avance con barra de progreso, materias aprobadas, habilitadas para cursar, en curso y bloqueadas.',
+          'Seleccione la Carrera y luego el Plan de Estudio en el panel superior (si llegó desde "Planes de Estudio", el plan se preselecciona automáticamente).',
+          'Según su rol: ADMIN, COORDINADOR y SECRETARIA pueden elegir cualquier estudiante; ESTUDIANTE consulta automáticamente su propio avance; y DOCENTE visualiza directamente el plan sin selector de estudiantes para simular escenarios académicos.',
+          'Revise los KPIs superiores: créditos aprobados sobre totales, porcentaje de avance con barra de progreso, materias aprobadas, habilitadas, en curso y bloqueadas.',
         ],
       },
       {
-        titulo: 'Explorar prerrequisitos y motivos de bloqueo',
+        titulo: 'Usar el filtro "Solo Habilitadas" y explorar prerrequisitos',
         pasos: [
-          'Identifique el estado de cada asignatura mediante el código de colores y la leyenda superior: verde (aprobada/convalidada), azul (en curso), ámbar/dorado (habilitada), rojo (reprobada) y gris (bloqueada).',
-          'Haga clic sobre cualquier tarjeta de asignatura para resaltar visualmente sus prerrequisitos directos y las materias que desbloquea en semestres posteriores.',
-          'Consulte el panel contextual superior (o presione "Ver ficha completa") para ver créditos, calificación, período, requisitos de créditos mínimos y los motivos exactos de bloqueo.',
-          'Utilice el buscador y el filtro por estado para localizar rápidamente materias específicas dentro de la malla.',
+          'Utilice la barra de filtros rápidos (Todas, Solo Habilitadas para inscribir, Aprobadas, En curso, Bloqueadas) para destacar de inmediato las materias de interés.',
+          'Revise el resumen compacto de "Materias Habilitadas para el próximo semestre" con el total de materias y créditos disponibles para inscripción; haga clic en cualquier chip para inspeccionar esa asignatura.',
+          'Haga clic en cualquier tarjeta de la malla para resaltar sus prerrequisitos directos y las materias que desbloquea, y consultar créditos, nota, período y motivos de bloqueo.',
         ],
       },
       {
         titulo: 'Utilizar el Modo Simulación de materias habilitadas',
         pasos: [
-          'Presione el botón "Modo Simulación" en la esquina superior derecha. Aparecerá un aviso confirmando que la simulación es temporal y no altera el historial académico oficial.',
-          'Haga clic sobre cualquier asignatura con código fijo para marcarla o desmarcarla como aprobada hipotéticamente.',
-          'El sistema consultará automáticamente el motor de simulación para recalcular en tiempo real los créditos proyectados, el porcentaje de avance y las nuevas materias que quedarían habilitadas.',
-          'Presione "Restablecer simulación" para volver al historial oficial o "Salir de Simulación" para regresar al modo de consulta.',
+          'Presione "Modo Simulación" (disponible para roles habilitados; SECRETARIA opera en modo solo consulta). El aviso superior confirma que la simulación es temporal y no altera el historial oficial.',
+          'Haga clic sobre cualquier asignatura fija para marcarla o desmarcarla como aprobada hipotéticamente y recalcular en tiempo real créditos proyectados y nuevas materias habilitadas.',
+          'Presione "Restablecer simulación" para volver al estado real o "Salir de Simulación" para regresar al modo de consulta.',
         ],
       },
     ],
     consejos: [
-      'En pantallas con muchos semestres, desplace horizontalmente el tablero de columnas para recorrer desde el primer hasta el último semestre.',
-      'Los cambios realizados en el Modo Simulación nunca modifican la base de datos ni el historial académico oficial del estudiante.',
-      'Haga clic sobre los chips de prerrequisitos o materias desbloqueadas en el panel de detalle para navegar directamente a esas asignaturas.',
+      'Use el filtro "Solo Habilitadas para inscribir" antes de cada período académico para planificar rápidamente la matrícula del próximo semestre.',
+      'Los cambios realizados en el Modo Simulación nunca modifican la base de datos ni el historial académico oficial.',
     ],
   },
 
@@ -599,15 +578,15 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
     modulo: 'Módulo 7 — Informes',
     titulo: 'Informes Académicos',
     resumen:
-      'Permite generar, previsualizar con membrete institucional de la UAA, imprimir o exportar a PDF y descargar en CSV los reportes oficiales del sistema: Malla Curricular y Prerrequisitos, Avance Curricular del Estudiante y Resumen de Oferta Académica Institucional.',
+      'Permite generar, previsualizar con membrete institucional de la UAA, imprimir o exportar a PDF y descargar en CSV los reportes oficiales del sistema según permisos de rol: Malla Curricular y Prerrequisitos, Avance Curricular del Estudiante y Resumen de Oferta Académica Institucional.',
     secciones: [
       {
         titulo: 'Seleccionar el tipo de informe',
         pasos: [
-          'Elija una de las pestañas disponibles en la parte superior según sus permisos de rol.',
-          '1. Malla Curricular y Prerrequisitos: disponible para todos los roles; seleccione Carrera y Plan de Estudio para listar materias por semestre, créditos, correlativas y créditos mínimos.',
-          '2. Avance Curricular del Estudiante: seleccione Carrera, Plan de Estudio y Estudiante (los usuarios con rol ESTUDIANTE consultan automáticamente solo su propio avance).',
-          '3. Resumen de Oferta Académica UAA: disponible para ADMIN, COORDINADOR, SECRETARIA y DOCENTE; muestra el consolidado institucional de facultades, carreras, planes vigentes y catálogo de asignaturas.',
+          'Elija una de las pestañas habilitadas para su perfil: ADMIN, COORDINADOR y SECRETARIA acceden a los 3 informes; DOCENTE accede a Malla y Resumen de Oferta (sin Avance individual); ESTUDIANTE accede a Malla y su propio Avance Curricular (sin Oferta).',
+          'Malla Curricular y Prerrequisitos: seleccione Carrera y Plan de Estudio para listar materias por semestre, créditos, correlativas y créditos mínimos.',
+          'Avance Curricular del Estudiante: seleccione Carrera, Plan de Estudio y Estudiante (para ESTUDIANTE se consulta automáticamente su propio avance).',
+          'Resumen de Oferta Académica UAA: muestra el consolidado institucional de facultades, carreras, planes vigentes y catálogo de asignaturas.',
         ],
       },
       {
@@ -643,7 +622,6 @@ export const MANUAL_ROUTES_ORDER = [
   '/planes-estudio',
   '/asignaturas',
   '/estructura-semestral',
-  '/prerrequisitos',
   '/correlativas',
   '/creditos-minimos',
   '/historial-academico',

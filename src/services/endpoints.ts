@@ -183,6 +183,9 @@ export const planAsignaturasService = {
     });
     return data;
   },
+  async getByPlan(planEstudioId: number): Promise<PlanAsignatura[]> {
+    return this.getAll(planEstudioId);
+  },
   async create(payload: CreatePlanAsignaturaPayload): Promise<PlanAsignatura> {
     const { data } = await api.post<PlanAsignatura>(
       '/plan-asignaturas',

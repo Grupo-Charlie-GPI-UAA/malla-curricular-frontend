@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   FileSpreadsheet,
+  LayoutGrid,
+  Network,
   Pencil,
   Plus,
   RefreshCw,
@@ -14,7 +17,7 @@ import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
 import { carrerasService, planesEstudioService } from '../services/endpoints';
 import type { Carrera, PlanEstudio } from '../types/models';
-import { getUserPermissions } from '../utils/permissions';
+import { getPermissions } from '../utils/permissions';
 
 interface PlanFormState {
   codigo_resolucion: string;
@@ -36,14 +39,22 @@ const EMPTY_FORM: PlanFormState = {
 
 export function PlanesEstudioPage() {
   const { usuario } = useAuth();
-  const { canWriteAcademic } = getUserPermissions(usuario);
+  const {
+    canWriteEstructura: canWriteAcademic,
+    canSeeAsignaturas,
+    canSeeMallaDinamica,
+  } = getPermissions(usuario);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlCarreraId = searchParams.get('carreraId');
 
   const toast = useToast();
   const [planes, setPlanes] = useState<PlanEstudio[]>([]);
   const [carreras, setCarreras] = useState<Carrera[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [carreraFilter, setCarreraFilter] = useState<string>('ALL');
+  const [carreraFilter, setCarreraFilter] = useState<string>(
+    urlCarreraId && /^\d+$/.test(urlCarreraId) ? urlCarreraId : 'ALL',
+  );
   const [search, setSearch] = useState('');
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -54,23 +65,20 @@ export function PlanesEstudioPage() {
   const [deleteTarget, setDeleteTarget] = useState<PlanEstudio | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const loadPlanes = useCallback(
-    async (carIdStr: string) => {
-      setLoading(true);
-      try {
-        const carId = carIdStr === 'ALL' ? undefined : Number(carIdStr);
-        const data = await planesEstudioService.getAll(carId);
-        setPlanes(data);
-      } catch (err) {
-        toast.error(
-          getErrorMessage(err, 'No se pudieron cargar los planes de estudio.'),
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [toast],
-  );
+  const loadPlanes = async (carIdStr: string) => {
+    setLoading(true);
+    try {
+      const carId = carIdStr === 'ALL' ? undefined : Number(carIdStr);
+      const data = await planesEstudioService.getAll(carId);
+      setPlanes(data);
+    } catch (err) {
+      toast.error(
+        getErrorMessage(err, 'No se pudieron cargar los planes de estudio.'),
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -279,8 +287,14 @@ export function PlanesEstudioPage() {
               className="form-control form-control--compact"
               value={carreraFilter}
               onChange={(e) => {
+                const next = e.target.value;
                 setLoading(true);
-                setCarreraFilter(e.target.value);
+                setCarreraFilter(next);
+                if (next === 'ALL') {
+                  setSearchParams({}, { replace: true });
+                } else {
+                  setSearchParams({ carreraId: next }, { replace: true });
+                }
               }}
               aria-label="Filtrar por carrera"
             >
@@ -339,8 +353,10 @@ export function PlanesEstudioPage() {
                   <th>Año</th>
                   <th>Créditos</th>
                   <th>Estado</th>
-                  {canWriteAcademic && (
-                    <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
+                  {(canWriteAcademic ||
+                    canSeeAsignaturas ||
+                    canSeeMallaDinamica) && (
+                    <th style={{ textAlign: 'right' }}>Acciones</th>
                   )}
                 </tr>
               </thead>
@@ -378,27 +394,53 @@ export function PlanesEstudioPage() {
                         {p.vigente ? 'Vigente' : 'No vigente'}
                       </span>
                     </td>
-                    {canWriteAcademic && (
+                    {(canWriteAcademic ||
+                      canSeeAsignaturas ||
+                      canSeeMallaDinamica) && (
                       <td style={{ textAlign: 'right' }}>
                         <div className="table-actions">
-                          <button
-                            type="button"
-                            className="btn-icon btn-icon--edit"
-                            onClick={() => openEdit(p)}
-                            title="Editar plan"
-                            aria-label={`Editar plan ${p.nombre_plan}`}
-                          >
-                            <Pencil size={15} />
-                          </button>
-                          <button
-                            type="button"
-                            className="btn-icon btn-icon--delete"
-                            onClick={() => setDeleteTarget(p)}
-                            title="Eliminar plan"
-                            aria-label={`Eliminar plan ${p.nombre_plan}`}
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          {canSeeAsignaturas && (
+                            <Link
+                              to={`/estructura-semestral?planId=${p.id}`}
+                              className="btn btn--secondary btn--sm"
+                              title={`Abrir Estructura Semestral de ${p.nombre_plan}`}
+                            >
+                              <LayoutGrid size={14} />
+                              <span>Estructura Semestral</span>
+                            </Link>
+                          )}
+                          {canSeeMallaDinamica && (
+                            <Link
+                              to={`/malla-dinamica?planId=${p.id}`}
+                              className="btn btn--secondary btn--sm"
+                              title={`Abrir Malla Dinámica de ${p.nombre_plan}`}
+                            >
+                              <Network size={14} />
+                              <span>Malla Dinámica</span>
+                            </Link>
+                          )}
+                          {canWriteAcademic && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn-icon btn-icon--edit"
+                                onClick={() => openEdit(p)}
+                                title="Editar plan"
+                                aria-label={`Editar plan ${p.nombre_plan}`}
+                              >
+                                <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-icon btn-icon--delete"
+                                onClick={() => setDeleteTarget(p)}
+                                title="Eliminar plan"
+                                aria-label={`Eliminar plan ${p.nombre_plan}`}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       </td>
                     )}

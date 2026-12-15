@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -7,6 +8,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Filter,
   FlaskConical,
   GitBranch,
   Info,
@@ -37,7 +39,15 @@ import type {
   MallaMateriaNodo,
   PlanEstudio,
 } from '../types/models';
-import { getUserPermissions } from '../utils/permissions';
+import { getPermissions } from '../utils/permissions';
+
+type EstadoFiltroRapido =
+  | 'TODOS'
+  | 'HABILITADA'
+  | 'APROBADO'
+  | 'EN_CURSO'
+  | 'REPROBADO'
+  | 'BLOQUEADA';
 
 const ESTADO_META: Record<
   EstadoMateriaMalla,
@@ -133,11 +143,20 @@ interface MallaLoadedState {
 export function MallaDinamicaPage() {
   const { usuario } = useAuth();
   const toast = useToast();
-  const permissions = getUserPermissions(usuario);
+  const permissions = getPermissions(usuario);
+  const [searchParams] = useSearchParams();
+  const initialPlanIdParam = searchParams.get('planId');
+  const pendingPlanIdRef = useRef<string | null>(
+    initialPlanIdParam && /^\d+$/.test(initialPlanIdParam)
+      ? initialPlanIdParam
+      : null,
+  );
 
   const { estudiantes, loading: loadingEstudiantes } = useEstudiantesCatalog({
+    enabled: permissions.canSelectStudentInMalla || permissions.isEstudiante,
     isEstudiante: permissions.isEstudiante,
     canAccessUsuarios: permissions.canAccessUsuarios,
+    canSeeHistorial: permissions.canSeeHistorial,
     currentUser: usuario,
   });
 
@@ -163,7 +182,7 @@ export function MallaDinamicaPage() {
   const [selectedNodeId, setSelectedNodeId] = useState<number | null>(null);
   const [modalNode, setModalNode] = useState<MallaMateriaNodo | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [estadoFiltro, setEstadoFiltro] = useState<string>('TODOS');
+  const [estadoFiltro, setEstadoFiltro] = useState<EstadoFiltroRapido>('TODOS');
 
   // Modo Simulador
   const [simulationMode, setSimulationMode] = useState(false);
@@ -171,16 +190,35 @@ export function MallaDinamicaPage() {
   const [simulating, setSimulating] = useState(false);
   const simReqCounterRef = useRef(0);
 
-  // 1) Cargar carreras inicialmente
+  const effectiveSimulationMode =
+    permissions.canSimulateMalla && simulationMode;
+
+  // 1) Cargar carreras inicialmente (y resolver ?planId= si viene por drill-down)
   useEffect(() => {
     let mounted = true;
-    carrerasService
-      .getAll()
-      .then((data) => {
+    Promise.all([
+      carrerasService.getAll(),
+      pendingPlanIdRef.current
+        ? planesEstudioService.getAll()
+        : Promise.resolve<PlanEstudio[]>([]),
+    ])
+      .then(([carrerasData, allPlanesData]) => {
         if (!mounted) return;
-        setCarreras(data);
-        if (data.length > 0) {
-          setSelectedCarreraId(String(data[0].id));
+        setCarreras(carrerasData);
+
+        if (pendingPlanIdRef.current) {
+          const targetPlan = allPlanesData.find(
+            (p) => String(p.id) === pendingPlanIdRef.current,
+          );
+          if (targetPlan) {
+            setSelectedCarreraId(String(targetPlan.carrera_id));
+            return;
+          }
+          pendingPlanIdRef.current = null;
+        }
+
+        if (carrerasData.length > 0) {
+          setSelectedCarreraId(String(carrerasData[0].id));
         }
       })
       .catch((err: unknown) => {
@@ -209,8 +247,12 @@ export function MallaDinamicaPage() {
       .then((data) => {
         if (!mounted) return;
         setPlanesLoaded({ carreraId: selectedCarreraId, data });
-        const vigente = data.find((p) => p.vigente) ?? data[0];
-        setSelectedPlanId(vigente ? String(vigente.id) : '');
+        const targetFromUrl = pendingPlanIdRef.current
+          ? data.find((p) => String(p.id) === pendingPlanIdRef.current)
+          : undefined;
+        pendingPlanIdRef.current = null;
+        const chosen = targetFromUrl ?? data.find((p) => p.vigente) ?? data[0];
+        setSelectedPlanId(chosen ? String(chosen.id) : '');
       })
       .catch((err: unknown) => {
         if (mounted) {
@@ -239,13 +281,19 @@ export function MallaDinamicaPage() {
     Boolean(selectedCarreraId) && planesLoaded?.carreraId !== selectedCarreraId;
 
   const effectiveUsuarioId = useMemo(() => {
-    if (permissions.isEstudiante) return '';
+    if (!permissions.canSelectStudentInMalla) return '';
     if (selectedUsuarioId !== null) return selectedUsuarioId;
     return estudiantes[0] ? String(estudiantes[0].id) : '';
-  }, [estudiantes, permissions.isEstudiante, selectedUsuarioId]);
+  }, [estudiantes, permissions.canSelectStudentInMalla, selectedUsuarioId]);
 
   const mallaRequestKey = selectedPlanId
-    ? `${selectedPlanId}|${permissions.isEstudiante ? 'self' : effectiveUsuarioId}|${reloadToken}`
+    ? `${selectedPlanId}|${
+        permissions.isEstudiante
+          ? 'self'
+          : permissions.canSelectStudentInMalla
+            ? effectiveUsuarioId
+            : 'plan-only'
+      }|${reloadToken}`
     : '';
 
   // 3) Cargar malla dinámica oficial
@@ -253,11 +301,11 @@ export function MallaDinamicaPage() {
     if (!mallaRequestKey || !selectedPlanId) return;
 
     let mounted = true;
-    const usuarioIdParam = permissions.isEstudiante
-      ? undefined
-      : effectiveUsuarioId
+    const usuarioIdParam = permissions.canSelectStudentInMalla
+      ? effectiveUsuarioId
         ? Number(effectiveUsuarioId)
-        : undefined;
+        : undefined
+      : undefined;
 
     mallaDinamicaService
       .getByPlan(Number(selectedPlanId), usuarioIdParam)
@@ -285,7 +333,7 @@ export function MallaDinamicaPage() {
   }, [
     effectiveUsuarioId,
     mallaRequestKey,
-    permissions.isEstudiante,
+    permissions.canSelectStudentInMalla,
     selectedPlanId,
     toast,
   ]);
@@ -298,7 +346,8 @@ export function MallaDinamicaPage() {
     mallaLoaded?.key === mallaRequestKey ? mallaLoaded.error : '';
 
   // Malla visible actual (simulada o real)
-  const activeMalla = simulationMode && simMalla ? simMalla : baseMalla;
+  const activeMalla =
+    effectiveSimulationMode && simMalla ? simMalla : baseMalla;
 
   const baseApprovedSet = useMemo(
     () => new Set(getApprovedSubjectIds(baseMalla)),
@@ -313,6 +362,24 @@ export function MallaDinamicaPage() {
   const allNodes = useMemo(
     () => (activeMalla ? activeMalla.semestres.flatMap((s) => s.materias) : []),
     [activeMalla],
+  );
+
+  const materiasHabilitadasList = useMemo(
+    () =>
+      allNodes
+        .filter((n) => n.estado === 'HABILITADA')
+        .sort(
+          (a, b) =>
+            a.numero_semestre - b.numero_semestre ||
+            a.orden - b.orden ||
+            a.codigo.localeCompare(b.codigo),
+        ),
+    [allNodes],
+  );
+
+  const creditosHabilitadas = useMemo(
+    () => materiasHabilitadasList.reduce((acc, m) => acc + m.creditos, 0),
+    [materiasHabilitadasList],
   );
 
   const selectedNode = useMemo(
@@ -370,8 +437,8 @@ export function MallaDinamicaPage() {
   );
 
   const handleToggleSimulationMode = () => {
-    if (!baseMalla) return;
-    if (!simulationMode) {
+    if (!baseMalla || !permissions.canSimulateMalla) return;
+    if (!effectiveSimulationMode) {
       const initialIds = getApprovedSubjectIds(baseMalla);
       setSimulatedApprovedIds(initialIds);
       setSimMalla(baseMalla);
@@ -397,7 +464,7 @@ export function MallaDinamicaPage() {
   };
 
   const handleCardClick = (node: MallaMateriaNodo) => {
-    if (simulationMode) {
+    if (effectiveSimulationMode) {
       if (node.asignatura_id === null || node.es_slot_optativa) {
         toast.warning(
           'Los espacios reservados de optativa sin asignatura fija no se pueden simular.',
@@ -432,7 +499,7 @@ export function MallaDinamicaPage() {
 
   // Delta de simulación frente al estado real
   const simulationDelta = useMemo(() => {
-    if (!simulationMode || !baseMalla || !simMalla) return null;
+    if (!effectiveSimulationMode || !baseMalla || !simMalla) return null;
     return {
       creditosDiff:
         simMalla.resumen.creditos_aprobados -
@@ -447,7 +514,7 @@ export function MallaDinamicaPage() {
         ).length,
     };
   }, [
-    simulationMode,
+    effectiveSimulationMode,
     baseMalla,
     simMalla,
     simulatedApprovedIds,
@@ -471,16 +538,46 @@ export function MallaDinamicaPage() {
   };
 
   const resumen = activeMalla?.resumen;
-  const studentDisplay =
-    activeMalla?.estudiante ??
-    (permissions.isEstudiante && usuario
+  const studentDisplay = permissions.canSelectStudentInMalla
+    ? activeMalla?.estudiante ??
+      estudiantes.find((e) => String(e.id) === effectiveUsuarioId) ??
+      null
+    : permissions.isEstudiante && usuario
       ? {
           id: usuario.id,
           nombre_completo: usuario.nombre_completo,
           ci: usuario.ci,
           email: usuario.email,
         }
-      : estudiantes.find((e) => String(e.id) === effectiveUsuarioId) ?? null);
+      : null;
+
+  const quickFilters: ReadonlyArray<{
+    key: EstadoFiltroRapido;
+    label: string;
+    count?: number;
+  }> = [
+    { key: 'TODOS', label: 'Todas', count: resumen?.materias_totales },
+    {
+      key: 'HABILITADA',
+      label: 'Solo Habilitadas para inscribir',
+      count: resumen?.materias_habilitadas,
+    },
+    {
+      key: 'APROBADO',
+      label: 'Aprobadas',
+      count: resumen?.materias_aprobadas,
+    },
+    {
+      key: 'EN_CURSO',
+      label: 'En curso',
+      count: resumen?.materias_en_curso,
+    },
+    {
+      key: 'BLOQUEADA',
+      label: 'Bloqueadas',
+      count: resumen?.materias_bloqueadas,
+    },
+  ];
 
   return (
     <div className="malla-page">
@@ -488,8 +585,11 @@ export function MallaDinamicaPage() {
         <div>
           <h1 className="page-header__title">Malla Curricular Dinámica</h1>
           <p className="page-header__subtitle">
-            Visualización interactiva por semestre del avance curricular, cadena
-            de prerrequisitos y simulador de materias habilitadas.
+            {permissions.isDocente
+              ? 'Visualización interactiva del plan de estudio por semestre, cadena de prerrequisitos y simulador de escenarios.'
+              : permissions.canSimulateMalla
+                ? 'Visualización interactiva por semestre del avance curricular, cadena de prerrequisitos y simulador de materias habilitadas.'
+                : 'Consulta interactiva por semestre del avance curricular, prerrequisitos y materias habilitadas.'}
           </p>
         </div>
 
@@ -504,17 +604,23 @@ export function MallaDinamicaPage() {
             <span>Actualizar</span>
           </button>
 
-          <button
-            type="button"
-            className={`btn ${simulationMode ? 'btn--primary' : 'btn--secondary'}`}
-            onClick={handleToggleSimulationMode}
-            disabled={!baseMalla || loadingMalla}
-          >
-            <FlaskConical size={16} />
-            <span>
-              {simulationMode ? 'Salir de Simulación' : 'Modo Simulación'}
-            </span>
-          </button>
+          {permissions.canSimulateMalla && (
+            <button
+              type="button"
+              className={`btn ${
+                effectiveSimulationMode ? 'btn--primary' : 'btn--secondary'
+              }`}
+              onClick={handleToggleSimulationMode}
+              disabled={!baseMalla || loadingMalla}
+            >
+              <FlaskConical size={16} />
+              <span>
+                {effectiveSimulationMode
+                  ? 'Salir de Simulación'
+                  : 'Modo Simulación'}
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -574,7 +680,7 @@ export function MallaDinamicaPage() {
           </select>
         </div>
 
-        {!permissions.isEstudiante ? (
+        {permissions.canSelectStudentInMalla ? (
           <div className="form-group">
             <label htmlFor="malla-estudiante" className="form-label">
               Estudiante
@@ -598,7 +704,7 @@ export function MallaDinamicaPage() {
               ))}
             </select>
           </div>
-        ) : (
+        ) : permissions.isEstudiante ? (
           <div className="form-group">
             <span className="form-label">Estudiante consultado</span>
             <div className="malla-student-readonly">
@@ -609,11 +715,11 @@ export function MallaDinamicaPage() {
               </span>
             </div>
           </div>
-        )}
+        ) : null}
       </section>
 
       {/* Banner de Modo Simulación */}
-      {simulationMode && (
+      {effectiveSimulationMode && (
         <div className="malla-sim-banner" role="status">
           <div className="malla-sim-banner__content">
             <div className="malla-sim-banner__icon">
@@ -691,7 +797,10 @@ export function MallaDinamicaPage() {
                     {studentDisplay.ci})
                   </>
                 )}
-                {simulationMode && (
+                {permissions.isDocente && !studentDisplay && (
+                  <> · Vista de plan de estudio (escenario genérico)</>
+                )}
+                {effectiveSimulationMode && (
                   <span className="badge badge--warning" style={{ marginLeft: 8 }}>
                     Proyección simulada
                   </span>
@@ -702,7 +811,9 @@ export function MallaDinamicaPage() {
             <div className="malla-progress-box">
               <div className="malla-progress-box__top">
                 <span>
-                  {simulationMode ? 'Avance proyectado' : 'Avance curricular'}
+                  {effectiveSimulationMode
+                    ? 'Avance proyectado'
+                    : 'Avance curricular'}
                 </span>
                 <strong>{resumen.porcentaje_avance.toFixed(1)}%</strong>
               </div>
@@ -715,7 +826,9 @@ export function MallaDinamicaPage() {
               >
                 <div
                   className={`malla-progress-bar__fill ${
-                    simulationMode ? 'malla-progress-bar__fill--sim' : ''
+                    effectiveSimulationMode
+                      ? 'malla-progress-bar__fill--sim'
+                      : ''
                   }`}
                   style={{
                     width: `${Math.min(100, Math.max(0, resumen.porcentaje_avance))}%`,
@@ -729,7 +842,7 @@ export function MallaDinamicaPage() {
             <div className="malla-kpi-card">
               <div className="malla-kpi-card__top">
                 <span>
-                  {simulationMode
+                  {effectiveSimulationMode
                     ? 'Créditos proyectados'
                     : 'Créditos aprobados'}
                 </span>
@@ -785,10 +898,112 @@ export function MallaDinamicaPage() {
         </section>
       )}
 
-      {/* Leyenda y filtros rápidos */}
+      {/* Barra de filtros rápidos por estado + resumen de Habilitadas para el próximo semestre */}
       {activeMalla && (
-        <section className="card malla-controls-bar">
-          <div className="malla-legend" aria-label="Leyenda de estados">
+        <section
+          className="card malla-quick-filters-card"
+          aria-label="Filtros rápidos y materias habilitadas"
+        >
+          <div className="malla-quick-filters-row">
+            <div className="malla-quick-filters__pills" role="group" aria-label="Filtrar malla por estado">
+              <span className="malla-quick-filters__label">
+                <Filter size={14} />
+                <span>Filtro rápido:</span>
+              </span>
+              {quickFilters.map((f) => {
+                const active = estadoFiltro === f.key;
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    className={`malla-filter-pill ${
+                      active ? 'malla-filter-pill--active' : ''
+                    } ${
+                      f.key === 'HABILITADA' ? 'malla-filter-pill--highlight' : ''
+                    }`}
+                    onClick={() => setEstadoFiltro(f.key)}
+                    aria-pressed={active}
+                  >
+                    <span>{f.label}</span>
+                    {f.count !== undefined && (
+                      <span className="malla-filter-pill__count">{f.count}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="search-input-wrap" style={{ minWidth: 210 }}>
+              <Search size={15} className="search-input-wrap__icon" />
+              <input
+                type="text"
+                className="form-control"
+                placeholder="Buscar código o materia..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Resumen compacto de materias habilitadas para el próximo semestre */}
+          <div className="malla-habilitadas-summary">
+            <div className="malla-habilitadas-summary__header">
+              <div className="malla-habilitadas-summary__title">
+                <Unlock size={15} />
+                <span>
+                  Materias Habilitadas para el próximo semestre (
+                  {materiasHabilitadasList.length} · {creditosHabilitadas} créd.)
+                </span>
+              </div>
+              {estadoFiltro !== 'HABILITADA' &&
+                materiasHabilitadasList.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn--secondary btn--sm"
+                    onClick={() => setEstadoFiltro('HABILITADA')}
+                  >
+                    Enfocar solo habilitadas
+                  </button>
+                )}
+            </div>
+
+            {materiasHabilitadasList.length === 0 ? (
+              <p className="malla-habilitadas-summary__empty">
+                No hay materias habilitadas pendientes con la configuración
+                actual.
+              </p>
+            ) : (
+              <div className="malla-habilitadas-chips">
+                {materiasHabilitadasList.map((mat) => (
+                  <button
+                    key={mat.plan_asignatura_id}
+                    type="button"
+                    className={`malla-hab-chip ${
+                      !effectiveSimulationMode &&
+                      selectedNodeId === mat.plan_asignatura_id
+                        ? 'malla-hab-chip--active'
+                        : ''
+                    }`}
+                    onClick={() => handleCardClick(mat)}
+                    title={
+                      effectiveSimulationMode
+                        ? `Simular aprobación de ${mat.nombre}`
+                        : `Ver detalle de ${mat.nombre}`
+                    }
+                  >
+                    <span className="malla-hab-chip__sem">
+                      S{mat.numero_semestre}
+                    </span>
+                    <span className="malla-hab-chip__code">{mat.codigo}</span>
+                    <span>{mat.nombre}</span>
+                    <span className="malla-hab-chip__cr">{mat.creditos} cr.</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="malla-legend malla-legend--compact" aria-label="Leyenda de estados">
             <span className="malla-legend__item">
               <span className="malla-legend__dot malla-legend__dot--aprobado" />
               Aprobada / Convalidada
@@ -809,7 +1024,7 @@ export function MallaDinamicaPage() {
               <span className="malla-legend__dot malla-legend__dot--bloqueada" />
               Bloqueada
             </span>
-            {!simulationMode && (
+            {!effectiveSimulationMode && (
               <>
                 <span className="malla-legend__divider" />
                 <span className="malla-legend__item">
@@ -823,38 +1038,11 @@ export function MallaDinamicaPage() {
               </>
             )}
           </div>
-
-          <div className="malla-controls-bar__filters">
-            <div className="search-input-wrap" style={{ minWidth: 200 }}>
-              <Search size={15} className="search-input-wrap__icon" />
-              <input
-                type="text"
-                className="form-control"
-                placeholder="Buscar código o materia..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-              />
-            </div>
-
-            <select
-              className="form-control form-control--compact"
-              value={estadoFiltro}
-              onChange={(e) => setEstadoFiltro(e.target.value)}
-              aria-label="Filtrar materias por estado"
-            >
-              <option value="TODOS">Todos los estados</option>
-              <option value="APROBADO">Aprobadas / Convalidadas</option>
-              <option value="EN_CURSO">En curso</option>
-              <option value="HABILITADA">Habilitadas</option>
-              <option value="REPROBADO">Reprobadas</option>
-              <option value="BLOQUEADA">Bloqueadas</option>
-            </select>
-          </div>
         </section>
       )}
 
       {/* Panel contextual de materia seleccionada (modo consulta) */}
-      {!simulationMode && selectedNode && (
+      {!effectiveSimulationMode && selectedNode && (
         <section
           className="card malla-detail-panel"
           aria-label="Detalle de asignatura seleccionada"
@@ -1075,15 +1263,16 @@ export function MallaDinamicaPage() {
                   {sem.materias.map((node) => {
                     const meta = ESTADO_META[node.estado];
                     const isSelected =
-                      !simulationMode &&
+                      !effectiveSimulationMode &&
                       selectedNodeId === node.plan_asignatura_id;
                     const isPrereq =
-                      !simulationMode &&
+                      !effectiveSimulationMode &&
                       prereqHighlightIds.has(node.plan_asignatura_id);
                     const isUnlockedBySelected =
-                      !simulationMode &&
+                      !effectiveSimulationMode &&
                       unlocksHighlightIds.has(node.plan_asignatura_id);
-                    const hasSelection = !simulationMode && selectedNode !== null;
+                    const hasSelection =
+                      !effectiveSimulationMode && selectedNode !== null;
                     const isDimmedBySelection =
                       hasSelection &&
                       !isSelected &&
@@ -1092,7 +1281,7 @@ export function MallaDinamicaPage() {
                     const isDimmedByFilter = !matchesFilter(node);
 
                     const isToggledInSim =
-                      simulationMode &&
+                      effectiveSimulationMode &&
                       node.asignatura_id !== null &&
                       simulatedApprovedSet.has(node.asignatura_id) !==
                         baseApprovedSet.has(node.asignatura_id);
@@ -1107,7 +1296,7 @@ export function MallaDinamicaPage() {
                       isDimmedBySelection || isDimmedByFilter
                         ? 'malla-node--dimmed'
                         : '',
-                      simulationMode && !node.es_slot_optativa
+                      effectiveSimulationMode && !node.es_slot_optativa
                         ? 'malla-node--sim-clickable'
                         : '',
                     ]
@@ -1135,7 +1324,7 @@ export function MallaDinamicaPage() {
                             <span className="malla-node__credits">
                               {node.creditos} cr.
                             </span>
-                            {simulationMode && (
+                            {effectiveSimulationMode && (
                               <button
                                 type="button"
                                 className="malla-node__info-btn"
@@ -1162,14 +1351,13 @@ export function MallaDinamicaPage() {
 
                           {node.historial?.nota !== null &&
                             node.historial?.nota !== undefined &&
-                            !simulationMode && (
+                            !effectiveSimulationMode && (
                               <span className="malla-node__grade">
                                 Nota: {node.historial.nota}
                               </span>
                             )}
                         </div>
 
-                        {/* Etiquetas contextuales de relación o simulación */}
                         {(isPrereq ||
                           isUnlockedBySelected ||
                           isToggledInSim ||

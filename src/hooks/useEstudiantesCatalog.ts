@@ -17,19 +17,31 @@ interface CatalogResult {
 
 /**
  * Carga la lista de estudiantes disponibles respetando RBAC:
+ * - Si enabled === false (ej.: DOCENTE sin selector de estudiante), no realiza llamadas.
  * - Si el usuario es ESTUDIANTE, deriva directamente el propio usuario sin llamadas de terceros.
- * - Condiciona GET /api/usuarios a roles con permiso (ADMIN / SECRETARIA) para evitar 403.
- * - Usa los estudiantes presentes en GET /api/historial-academico como respaldo y complemento.
+ * - Condiciona GET /api/usuarios a roles con permiso (ADMIN / SECRETARIA) para evitar 403
+ *   y filtra únicamente usuarios con rol ESTUDIANTE (cierre QA-11).
+ * - Usa los estudiantes presentes en GET /api/historial-academico como respaldo.
  */
 export function useEstudiantesCatalog(options: {
+  enabled?: boolean;
   isEstudiante: boolean;
   canAccessUsuarios: boolean;
+  canSeeHistorial?: boolean;
   currentUser: Usuario | null;
 }) {
-  const { isEstudiante, canAccessUsuarios, currentUser } = options;
-  const fetchKey = isEstudiante
-    ? ''
-    : `${canAccessUsuarios ? 'u' : 'h'}-${currentUser?.id ?? 0}`;
+  const {
+    enabled = true,
+    isEstudiante,
+    canAccessUsuarios,
+    canSeeHistorial = true,
+    currentUser,
+  } = options;
+
+  const fetchKey =
+    !enabled || isEstudiante
+      ? ''
+      : `${canAccessUsuarios ? 'u' : 'n'}-${canSeeHistorial ? 'h' : 'n'}-${currentUser?.id ?? 0}`;
 
   const [result, setResult] = useState<CatalogResult | null>(null);
 
@@ -42,7 +54,9 @@ export function useEstudiantesCatalog(options: {
       canAccessUsuarios
         ? usuariosService.getAll()
         : Promise.resolve<Usuario[]>([]),
-      historialAcademicoService.getAll(),
+      canSeeHistorial
+        ? historialAcademicoService.getAll()
+        : Promise.resolve([]),
     ]).then(([usuariosRes, historialRes]) => {
       if (!mounted) return;
 
@@ -52,14 +66,11 @@ export function useEstudiantesCatalog(options: {
         usuariosRes.status === 'fulfilled' &&
         Array.isArray(usuariosRes.value)
       ) {
-        const allUsers = usuariosRes.value;
-        const soloEstudiantes = allUsers.filter(
+        const soloEstudiantes = usuariosRes.value.filter(
           (u) => normalizeRoleName(u.rol?.nombre) === ROLES.ESTUDIANTE,
         );
-        const listaBase =
-          soloEstudiantes.length > 0 ? soloEstudiantes : allUsers;
 
-        for (const u of listaBase) {
+        for (const u of soloEstudiantes) {
           map.set(u.id, {
             id: u.id,
             nombre_completo: u.nombre_completo,
@@ -97,9 +108,10 @@ export function useEstudiantesCatalog(options: {
     return () => {
       mounted = false;
     };
-  }, [fetchKey, canAccessUsuarios]);
+  }, [fetchKey, canAccessUsuarios, canSeeHistorial]);
 
   const estudiantes = useMemo<EstudianteOption[]>(() => {
+    if (!enabled) return [];
     if (isEstudiante) {
       if (!currentUser) return [];
       return [
@@ -113,7 +125,7 @@ export function useEstudiantesCatalog(options: {
       ];
     }
     return result?.key === fetchKey ? result.items : [];
-  }, [isEstudiante, currentUser, result, fetchKey]);
+  }, [enabled, isEstudiante, currentUser, result, fetchKey]);
 
   const loading = Boolean(fetchKey) && result?.key !== fetchKey;
 

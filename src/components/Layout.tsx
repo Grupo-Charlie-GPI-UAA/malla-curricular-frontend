@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -8,7 +7,6 @@ import {
   FileBarChart2,
   FileSpreadsheet,
   Gauge,
-  GitBranch,
   GitMerge,
   GraduationCap,
   HelpCircle,
@@ -27,7 +25,7 @@ import uaaLogo from '../assets/logo-uaa-institucional.png.png';
 import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getManualForPath } from '../data/manualUsuario';
-import { getUserPermissions } from '../utils/permissions';
+import { getPermissions } from '../utils/permissions';
 
 interface LayoutProps {
   onOpenManual: () => void;
@@ -53,7 +51,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const permissions = getUserPermissions(usuario);
+  const permissions = getPermissions(usuario);
   const currentManual = getManualForPath(location.pathname);
 
   const handleLogout = () => {
@@ -131,7 +129,7 @@ export function Layout({ onOpenManual }: LayoutProps) {
               </div>
 
               <ul className="sidebar__list">
-                {permissions.canAccessRoles && (
+                {permissions.canManageRoles && (
                   <li>
                     <NavLink
                       to="/roles"
@@ -161,179 +159,180 @@ export function Layout({ onOpenManual }: LayoutProps) {
           )}
 
           {/* Módulo 2: Estructura Académica */}
-          <div>
-            <div className="sidebar__group-label">
-              Módulo 2 · Estructura Académica
+          {permissions.canSeeEstructura && (
+            <div>
+              <div className="sidebar__group-label">
+                Módulo 2 · Estructura Académica
+              </div>
+
+              <ul className="sidebar__list">
+                <li>
+                  <NavLink
+                    to="/facultades"
+                    className={navLinkClass}
+                    onClick={closeSidebar}
+                  >
+                    <Building2 size={17} />
+                    <span>Facultades</span>
+                  </NavLink>
+                </li>
+
+                <li>
+                  <NavLink
+                    to="/carreras"
+                    className={navLinkClass}
+                    onClick={closeSidebar}
+                  >
+                    <GraduationCap size={17} />
+                    <span>Directorio de Carreras</span>
+                  </NavLink>
+                </li>
+
+                <li>
+                  <NavLink
+                    to="/planes-estudio"
+                    className={navLinkClass}
+                    onClick={closeSidebar}
+                  >
+                    <FileSpreadsheet size={17} />
+                    <span>Planes de Estudio</span>
+                  </NavLink>
+                </li>
+              </ul>
             </div>
-
-            <ul className="sidebar__list">
-              <li>
-                <NavLink
-                  to="/facultades"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <Building2 size={17} />
-                  <span>Facultades</span>
-                </NavLink>
-              </li>
-
-              <li>
-                <NavLink
-                  to="/carreras"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <GraduationCap size={17} />
-                  <span>Directorio de Carreras</span>
-                </NavLink>
-              </li>
-
-              <li>
-                <NavLink
-                  to="/planes-estudio"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <FileSpreadsheet size={17} />
-                  <span>Planes de Estudio</span>
-                </NavLink>
-              </li>
-            </ul>
-          </div>
+          )}
 
           {/* Módulo 3: Asignaturas */}
-          <div>
-            <div className="sidebar__group-label">
-              Módulo 3 · Asignaturas
+          {permissions.canSeeAsignaturas && (
+            <div>
+              <div className="sidebar__group-label">
+                Módulo 3 · Asignaturas
+              </div>
+
+              <ul className="sidebar__list">
+                <li>
+                  <NavLink
+                    to="/asignaturas"
+                    className={navLinkClass}
+                    onClick={closeSidebar}
+                  >
+                    <BookMarked size={17} />
+                    <span>Ficha de Materias</span>
+                  </NavLink>
+                </li>
+
+                <li>
+                  <NavLink
+                    to="/estructura-semestral"
+                    className={navLinkClass}
+                    onClick={closeSidebar}
+                  >
+                    <LayoutGrid size={17} />
+                    <span>Estructura Semestral</span>
+                  </NavLink>
+                </li>
+              </ul>
             </div>
+          )}
 
-            <ul className="sidebar__list">
-              <li>
-                <NavLink
-                  to="/asignaturas"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <BookMarked size={17} />
-                  <span>Ficha de Materias</span>
-                </NavLink>
-              </li>
+          {/* Módulo 4: Prerrequisitos (QA-08: solo Correlativas Directas y Créditos Mínimos) */}
+          {permissions.canSeePrerrequisitos && (
+            <div>
+              <div className="sidebar__group-label">
+                Módulo 4 · Prerrequisitos
+              </div>
 
-              <li>
-                <NavLink
-                  to="/estructura-semestral"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <LayoutGrid size={17} />
-                  <span>Estructura Semestral</span>
-                </NavLink>
-              </li>
-            </ul>
-          </div>
+              <ul className="sidebar__list">
+                <li>
+                  <NavLink
+                    to="/correlativas"
+                    className={navLinkClass}
+                    onClick={closeSidebar}
+                  >
+                    <GitMerge size={17} />
+                    <span>Correlativas Directas</span>
+                  </NavLink>
+                </li>
 
-          {/* Módulo 4: Prerrequisitos */}
-          <div>
-            <div className="sidebar__group-label">
-              Módulo 4 · Prerrequisitos
+                <li>
+                  <NavLink
+                    to="/creditos-minimos"
+                    className={navLinkClass}
+                    onClick={closeSidebar}
+                  >
+                    <Gauge size={17} />
+                    <span>Créditos Mínimos</span>
+                  </NavLink>
+                </li>
+              </ul>
             </div>
-
-            <ul className="sidebar__list">
-              <li>
-                <NavLink
-                  to="/prerrequisitos"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <GitBranch size={17} />
-                  <span>Matriz de Prerrequisitos</span>
-                </NavLink>
-              </li>
-
-              <li>
-                <NavLink
-                  to="/correlativas"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <GitMerge size={17} />
-                  <span>Correlativas Directas</span>
-                </NavLink>
-              </li>
-
-              <li>
-                <NavLink
-                  to="/creditos-minimos"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <Gauge size={17} />
-                  <span>Créditos Mínimos</span>
-                </NavLink>
-              </li>
-            </ul>
-          </div>
+          )}
 
           {/* Módulo 5: Historial Académico */}
-          <div>
-            <div className="sidebar__group-label">
-              Módulo 5 · Historial Académico
-            </div>
+          {permissions.canSeeHistorial && (
+            <div>
+              <div className="sidebar__group-label">
+                Módulo 5 · Historial Académico
+              </div>
 
-            <ul className="sidebar__list">
-              <li>
-                <NavLink
-                  to="/historial-academico"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <History size={17} />
-                  <span>Historial Académico</span>
-                </NavLink>
-              </li>
-            </ul>
-          </div>
+              <ul className="sidebar__list">
+                <li>
+                  <NavLink
+                    to="/historial-academico"
+                    className={navLinkClass}
+                    onClick={closeSidebar}
+                  >
+                    <History size={17} />
+                    <span>Historial Académico</span>
+                  </NavLink>
+                </li>
+              </ul>
+            </div>
+          )}
 
           {/* Módulo 6: Malla Dinámica */}
-          <div>
-            <div className="sidebar__group-label">
-              Módulo 6 · Malla Dinámica
-            </div>
+          {permissions.canSeeMallaDinamica && (
+            <div>
+              <div className="sidebar__group-label">
+                Módulo 6 · Malla Dinámica
+              </div>
 
-            <ul className="sidebar__list">
-              <li>
-                <NavLink
-                  to="/malla-dinamica"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <Network size={17} />
-                  <span>Malla Dinámica</span>
-                </NavLink>
-              </li>
-            </ul>
-          </div>
+              <ul className="sidebar__list">
+                <li>
+                  <NavLink
+                    to="/malla-dinamica"
+                    className={navLinkClass}
+                    onClick={closeSidebar}
+                  >
+                    <Network size={17} />
+                    <span>Malla Dinámica</span>
+                  </NavLink>
+                </li>
+              </ul>
+            </div>
+          )}
 
           {/* Módulo 7: Informes */}
-          <div>
-            <div className="sidebar__group-label">
-              Módulo 7 · Informes
-            </div>
+          {permissions.canSeeInformes && (
+            <div>
+              <div className="sidebar__group-label">
+                Módulo 7 · Informes
+              </div>
 
-            <ul className="sidebar__list">
-              <li>
-                <NavLink
-                  to="/informes"
-                  className={navLinkClass}
-                  onClick={closeSidebar}
-                >
-                  <FileBarChart2 size={17} />
-                  <span>Informes Académicos</span>
-                </NavLink>
-              </li>
-            </ul>
-          </div>
+              <ul className="sidebar__list">
+                <li>
+                  <NavLink
+                    to="/informes"
+                    className={navLinkClass}
+                    onClick={closeSidebar}
+                  >
+                    <FileBarChart2 size={17} />
+                    <span>Informes Académicos</span>
+                  </NavLink>
+                </li>
+              </ul>
+            </div>
+          )}
         </nav>
 
         {/* Usuario y cierre de sesión */}
