@@ -43,6 +43,11 @@ import {
   parsePeriodo,
   type CicloAcademico,
 } from '../utils/periodo';
+import {
+  formatStudentOptionLabel,
+  matchesSearchTokens,
+  studentMatchesPlanOrCarrera,
+} from '../utils/studentSearch';
 
 interface HistorialEstudiante {
   id: number;
@@ -184,6 +189,7 @@ export function HistorialAcademicoPage() {
   const [formulario, setFormulario] = useState<FormularioHistorial>(
     crearFormularioInicial,
   );
+  const [modalStudentSearch, setModalStudentSearch] = useState('');
 
   const [archivo, setArchivo] = useState<File | null>(null);
   const [importando, setImportando] = useState(false);
@@ -316,14 +322,12 @@ export function HistorialAcademicoPage() {
   }, [registros]);
 
   const filtered = useMemo(() => {
-    const query = search.trim().toLowerCase();
-
     return estudiantes.filter((estudiante) => {
-      const coincideBusqueda = [
+      const coincideBusqueda = matchesSearchTokens(search, [
         estudiante.nombre,
-        estudiante.ci,
         estudiante.email,
-      ].some((valor) => valor.toLowerCase().includes(query));
+        estudiante.ci,
+      ]);
 
       const coincideEstado =
         estadoFilter === 'TODOS' ||
@@ -365,6 +369,7 @@ export function HistorialAcademicoPage() {
   const abrirNuevo = () => {
     setRegistroEditar(null);
     setFormulario(crearFormularioInicial());
+    setModalStudentSearch('');
     setError('');
     setModalFormulario(true);
   };
@@ -387,6 +392,7 @@ export function HistorialAcademicoPage() {
       intento: String(registro.intento),
     });
 
+    setModalStudentSearch('');
     setError('');
     setModalFormulario(true);
   };
@@ -501,17 +507,21 @@ export function HistorialAcademicoPage() {
         id: number;
         nombre_completo: string;
         ci: string;
+        email: string;
         plan_estudio_id?: number | null;
+        plan_estudio?: (typeof planes)[number] | null;
       }
     >();
 
-    // 1) Fuente principal: GET /api/informes/estudiantes (incluye plan_estudio_id)
+    // 1) Fuente principal: GET /api/informes/estudiantes (incluye email y plan_estudio_id)
     estudiantesCatalogo.forEach((est) => {
       mapa.set(est.id, {
         id: est.id,
         nombre_completo: est.nombre_completo,
         ci: est.ci,
+        email: est.email ?? '',
         plan_estudio_id: est.plan_estudio_id ?? null,
+        plan_estudio: est.plan_estudio ?? null,
       });
     });
 
@@ -526,15 +536,17 @@ export function HistorialAcademicoPage() {
               id: u.id,
               nombre_completo: u.nombre_completo,
               ci: u.ci,
+              email: u.email ?? '',
               plan_estudio_id: u.plan_estudio_id ?? null,
+              plan_estudio: u.plan_estudio ?? null,
             });
-          } else if (
-            existing.plan_estudio_id == null &&
-            u.plan_estudio_id != null
-          ) {
+          } else {
             mapa.set(u.id, {
               ...existing,
-              plan_estudio_id: u.plan_estudio_id,
+              email: existing.email || u.email || '',
+              plan_estudio_id:
+                existing.plan_estudio_id ?? u.plan_estudio_id ?? null,
+              plan_estudio: existing.plan_estudio ?? u.plan_estudio ?? null,
             });
           }
         });
@@ -550,6 +562,7 @@ export function HistorialAcademicoPage() {
           id: e.id,
           nombre_completo: e.nombre,
           ci: e.ci,
+          email: e.email ?? '',
           plan_estudio_id: planFromReg ?? null,
         });
       }
@@ -559,6 +572,65 @@ export function HistorialAcademicoPage() {
       a.nombre_completo.localeCompare(b.nombre_completo, 'es'),
     );
   }, [estudiantesCatalogo, usuarios, estudiantes]);
+
+  const planesById = useMemo(() => {
+    const map = new Map<number, (typeof planes)[number]>();
+    planes.forEach((p) => map.set(p.id, p));
+    return map;
+  }, [planes]);
+
+  const modalEstudiantesInfo = useMemo(() => {
+    const planSelected = formulario.plan_estudio_id;
+    const enPlan = planSelected
+      ? usuariosDisponibles.filter((est) =>
+          studentMatchesPlanOrCarrera(est, planSelected, null, planesById),
+        )
+      : usuariosDisponibles;
+
+    const q = modalStudentSearch.trim();
+    let list = enPlan;
+    let isGlobal = false;
+
+    if (q) {
+      const scoped = enPlan.filter((est) =>
+        matchesSearchTokens(q, [est.nombre_completo, est.email, est.ci]),
+      );
+      if (scoped.length > 0 || !planSelected) {
+        list = scoped;
+      } else {
+        const globalMatches = usuariosDisponibles.filter((est) =>
+          matchesSearchTokens(q, [est.nombre_completo, est.email, est.ci]),
+        );
+        list = globalMatches;
+        isGlobal = globalMatches.length > 0;
+      }
+    }
+
+    // Asegurar que el estudiante actualmente seleccionado (ej. en edición) siempre esté disponible
+    if (
+      formulario.usuario_id &&
+      !list.some((est) => String(est.id) === formulario.usuario_id)
+    ) {
+      const current = usuariosDisponibles.find(
+        (est) => String(est.id) === formulario.usuario_id,
+      );
+      if (current) {
+        list = [current, ...list];
+      }
+    }
+
+    return {
+      enPlanCount: enPlan.length,
+      items: list,
+      isGlobal,
+    };
+  }, [
+    formulario.plan_estudio_id,
+    formulario.usuario_id,
+    modalStudentSearch,
+    planesById,
+    usuariosDisponibles,
+  ]);
 
   const carrerasMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -1041,34 +1113,103 @@ export function HistorialAcademicoPage() {
               }}
             >
               <div>
-                <label className="form-label">Estudiante</label>
+                <label className="form-label">Plan de estudio</label>
                 <select
                   className="form-control"
-                  value={formulario.usuario_id}
+                  value={formulario.plan_estudio_id}
                   onChange={(event) => {
-                    const nextUid = event.target.value;
-                    const foundEst = usuariosDisponibles.find(
-                      (u) => String(u.id) === nextUid,
-                    );
-                    setFormulario((prev) => ({
-                      ...prev,
-                      usuario_id: nextUid,
-                      plan_estudio_id:
-                        foundEst?.plan_estudio_id != null
-                          ? String(foundEst.plan_estudio_id)
-                          : prev.plan_estudio_id,
-                    }));
+                    const nextPlanId = event.target.value;
+                    setModalStudentSearch('');
+                    setFormulario((prev) => {
+                      if (registroEditar || !prev.usuario_id || !nextPlanId) {
+                        return { ...prev, plan_estudio_id: nextPlanId };
+                      }
+                      const currentEst = usuariosDisponibles.find(
+                        (u) => String(u.id) === prev.usuario_id,
+                      );
+                      const stillMatches =
+                        currentEst &&
+                        studentMatchesPlanOrCarrera(
+                          currentEst,
+                          nextPlanId,
+                          null,
+                          planesById,
+                        );
+                      return {
+                        ...prev,
+                        plan_estudio_id: nextPlanId,
+                        usuario_id: stillMatches ? prev.usuario_id : '',
+                      };
+                    });
                   }}
                   required
-                  disabled={Boolean(registroEditar)}
                 >
-                  <option value="">Seleccionar estudiante</option>
-                  {usuariosDisponibles.map((item) => (
+                  <option value="">Seleccionar plan</option>
+                  {planesDisponibles.map((item) => (
                     <option key={item.id} value={item.id}>
-                      {item.nombre_completo} - {item.ci}
+                      {formatearEtiquetaPlan(item)}
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div>
+                <div className="student-field-header" style={{ marginBottom: 6 }}>
+                  <label className="form-label">Estudiante</label>
+                  <span className="student-count-pill">
+                    {modalEstudiantesInfo.isGlobal
+                      ? `${modalEstudiantesInfo.items.length} en otros planes`
+                      : modalStudentSearch.trim()
+                        ? `${modalEstudiantesInfo.items.length} de ${modalEstudiantesInfo.enPlanCount}`
+                        : formulario.plan_estudio_id
+                          ? `${modalEstudiantesInfo.enPlanCount} en este plan`
+                          : `${usuariosDisponibles.length} estudiantes`}
+                  </span>
+                </div>
+                <div className="student-selector-stack">
+                  {!registroEditar && (
+                    <div className="search-input-wrap search-input-wrap--sm">
+                      <Search size={14} className="search-input-wrap__icon" />
+                      <input
+                        type="text"
+                        className="form-control form-control--sm"
+                        placeholder="Buscar por nombre, correo (est_...) o CI..."
+                        value={modalStudentSearch}
+                        onChange={(event) =>
+                          setModalStudentSearch(event.target.value)
+                        }
+                        aria-label="Buscar estudiante por nombre, correo o CI"
+                      />
+                    </div>
+                  )}
+                  <select
+                    className="form-control"
+                    value={formulario.usuario_id}
+                    onChange={(event) => {
+                      const nextUid = event.target.value;
+                      const foundEst = usuariosDisponibles.find(
+                        (u) => String(u.id) === nextUid,
+                      );
+                      setFormulario((prev) => ({
+                        ...prev,
+                        usuario_id: nextUid,
+                        plan_estudio_id:
+                          foundEst?.plan_estudio_id != null
+                            ? String(foundEst.plan_estudio_id)
+                            : prev.plan_estudio_id,
+                      }));
+                    }}
+                    required
+                    disabled={Boolean(registroEditar)}
+                  >
+                    <option value="">Seleccionar estudiante</option>
+                    {modalEstudiantesInfo.items.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {formatStudentOptionLabel(item)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div>
@@ -1088,28 +1229,6 @@ export function HistorialAcademicoPage() {
                   {asignaturas.map((item) => (
                     <option key={item.id} value={item.id}>
                       {item.codigo} - {item.nombre}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="form-label">Plan de estudio</label>
-                <select
-                  className="form-control"
-                  value={formulario.plan_estudio_id}
-                  onChange={(event) =>
-                    setFormulario({
-                      ...formulario,
-                      plan_estudio_id: event.target.value,
-                    })
-                  }
-                  required
-                >
-                  <option value="">Seleccionar plan</option>
-                  {planesDisponibles.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {formatearEtiquetaPlan(item)}
                     </option>
                   ))}
                 </select>

@@ -36,6 +36,7 @@ import {
   normalizeRoleName,
   ROLES,
 } from '../utils/permissions';
+import { matchesSearchTokens } from '../utils/studentSearch';
 
 interface UsuarioFormState {
   nombre_completo: string;
@@ -240,19 +241,18 @@ export function UsuariosPage() {
   );
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return usuarios.filter((u) => {
       const matchesRol =
         rolFilter === 'ALL' || String(u.rol_id) === rolFilter;
-      const planLabel = (formatUserPlan(u) ?? '').toLowerCase();
-      const matchesQuery =
-        !q ||
-        u.nombre_completo.toLowerCase().includes(q) ||
-        u.ci.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        (u.rol?.nombre ?? '').toLowerCase().includes(q) ||
-        planLabel.includes(q);
-      return matchesRol && matchesQuery;
+      if (!matchesRol) return false;
+      const planLabel = formatUserPlan(u) ?? '';
+      return matchesSearchTokens(search, [
+        u.nombre_completo,
+        u.email,
+        u.ci,
+        u.rol?.nombre,
+        planLabel,
+      ]);
     });
   }, [usuarios, search, rolFilter, formatUserPlan]);
 
@@ -595,7 +595,7 @@ export function UsuariosPage() {
               <input
                 type="text"
                 className="form-control"
-                placeholder="Buscar por nombre, CI, correo o carrera/plan..."
+                placeholder="Buscar por nombre, apellido, correo (est_...) o CI..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -640,7 +640,8 @@ export function UsuariosPage() {
         ) : groupByRole ? (
           <div className="role-groups-wrap">
             {groupedByRole.map((group) => {
-              const isCollapsed = Boolean(collapsedRoles[group.roleKey]);
+              const isCollapsed =
+                !search.trim() && Boolean(collapsedRoles[group.roleKey]);
               return (
                 <div key={group.roleKey} className="role-group-section">
                   <button

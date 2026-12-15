@@ -8,6 +8,7 @@ import {
   GraduationCap,
   Printer,
   RefreshCw,
+  Search,
   UserCheck,
 } from 'lucide-react';
 import uaaLogo from '../assets/logo-uaa-institucional.png.png';
@@ -35,6 +36,11 @@ import {
   ESTUDIANTE_SIN_PLAN_MSG,
   extractCarrerasFromPlanes,
 } from '../utils/studentPlans';
+import {
+  formatStudentOptionLabel,
+  matchesSearchTokens,
+  studentMatchesPlanOrCarrera,
+} from '../utils/studentSearch';
 
 type ReportTab = 'malla' | 'avance' | 'oferta';
 
@@ -109,6 +115,7 @@ export function InformesPage() {
 
   // Filtros compartidos
   const [carreras, setCarreras] = useState<Carrera[]>([]);
+  const [allPlanes, setAllPlanes] = useState<PlanEstudio[]>([]);
   const [misPlanes, setMisPlanes] = useState<PlanEstudio[]>([]);
   const [loadingInit, setLoadingInit] = useState(true);
   const [selectedCarreraId, setSelectedCarreraId] = useState('');
@@ -119,6 +126,7 @@ export function InformesPage() {
   const [selectedUsuarioId, setSelectedUsuarioId] = useState<string | null>(
     null,
   );
+  const [studentSearch, setStudentSearch] = useState('');
   const [reloadToken, setReloadToken] = useState(0);
 
   // Datos cargados por clave de solicitud
@@ -176,6 +184,8 @@ export function InformesPage() {
         const allPlanesData =
           allPlanesRes.status === 'fulfilled' ? allPlanesRes.value : [];
 
+        setAllPlanes(allPlanesData);
+
         if (carrerasRes.status === 'rejected' && carrerasData.length === 0) {
           toast.error(
             getErrorMessage(
@@ -225,7 +235,7 @@ export function InformesPage() {
   // Cargar planes al cambiar carrera manualmente (solo para roles no-ESTUDIANTE)
   useEffect(() => {
     if (permissions.isEstudiante) return;
-    if (!selectedCarreraId) return;
+    if (!selectedCarreraId || selectedCarreraId === 'ALL') return;
     if (planesLoaded?.carreraId === selectedCarreraId) return;
 
     let mounted = true;
@@ -262,36 +272,141 @@ export function InformesPage() {
         (p) => String(p.carrera?.id ?? p.carrera_id) === selectedCarreraId,
       );
     }
+    if (selectedCarreraId === 'ALL') return [];
     return planesLoaded?.carreraId === selectedCarreraId ? planesLoaded.data : [];
   }, [misPlanes, permissions.isEstudiante, planesLoaded, selectedCarreraId]);
 
   const loadingPlanes = permissions.isEstudiante
     ? loadingInit
-    : Boolean(selectedCarreraId) && planesLoaded?.carreraId !== selectedCarreraId;
+    : Boolean(selectedCarreraId) &&
+      selectedCarreraId !== 'ALL' &&
+      planesLoaded?.carreraId !== selectedCarreraId;
 
   const studentHasNoPlan =
     permissions.isEstudiante && !loadingInit && misPlanes.length === 0;
   const studentHasSinglePlan =
     permissions.isEstudiante && !loadingInit && misPlanes.length === 1;
 
+  const planesById = useMemo(() => {
+    const map = new Map<number, PlanEstudio>();
+    allPlanes.forEach((p) => map.set(p.id, p));
+    planes.forEach((p) => map.set(p.id, p));
+    return map;
+  }, [allPlanes, planes]);
+
+  // En pestaña Avance: filtra por Carrera/Plan si hay uno elegido, y permite buscar
+  // por nombre, apellido, correo (est_...) o CI (con respaldo global si no hay coincidencias en el plan actual).
+  const estudiantesEnAlcance = useMemo(() => {
+    if (permissions.isEstudiante) return [];
+    if (!selectedCarreraId || selectedCarreraId === 'ALL') {
+      return estudiantes;
+    }
+    return estudiantes.filter((est) =>
+      studentMatchesPlanOrCarrera(
+        est,
+        selectedPlanId,
+        selectedCarreraId,
+        planesById,
+      ),
+    );
+  }, [
+    estudiantes,
+    permissions.isEstudiante,
+    planesById,
+    selectedCarreraId,
+    selectedPlanId,
+  ]);
+
+  const { estudiantesFiltrados, isGlobalSearchFallback } = useMemo(() => {
+    if (permissions.isEstudiante) {
+      return { estudiantesFiltrados: [], isGlobalSearchFallback: false };
+    }
+    const q = studentSearch.trim();
+    if (!q) {
+      return {
+        estudiantesFiltrados: estudiantesEnAlcance,
+        isGlobalSearchFallback: false,
+      };
+    }
+
+    const scopedMatches = estudiantesEnAlcance.filter((est) =>
+      matchesSearchTokens(q, [est.nombre_completo, est.email, est.ci]),
+    );
+    if (scopedMatches.length > 0 || selectedCarreraId === 'ALL') {
+      return {
+        estudiantesFiltrados: scopedMatches,
+        isGlobalSearchFallback: false,
+      };
+    }
+
+    const globalMatches = estudiantes.filter((est) =>
+      matchesSearchTokens(q, [est.nombre_completo, est.email, est.ci]),
+    );
+    return {
+      estudiantesFiltrados: globalMatches,
+      isGlobalSearchFallback: globalMatches.length > 0,
+    };
+  }, [
+    estudiantes,
+    estudiantesEnAlcance,
+    permissions.isEstudiante,
+    selectedCarreraId,
+    studentSearch,
+  ]);
+
   const effectiveUsuarioId = useMemo(() => {
     if (permissions.isEstudiante) return '';
-    if (selectedUsuarioId !== null) return selectedUsuarioId;
-    return estudiantes[0] ? String(estudiantes[0].id) : '';
-  }, [estudiantes, permissions.isEstudiante, selectedUsuarioId]);
+    if (
+      selectedUsuarioId !== null &&
+      estudiantesFiltrados.some((e) => String(e.id) === selectedUsuarioId)
+    ) {
+      return selectedUsuarioId;
+    }
+    return estudiantesFiltrados[0] ? String(estudiantesFiltrados[0].id) : '';
+  }, [estudiantesFiltrados, permissions.isEstudiante, selectedUsuarioId]);
+
+  const effectiveStudentObj = useMemo(
+    () =>
+      permissions.isEstudiante
+        ? null
+        : estudiantes.find((e) => String(e.id) === effectiveUsuarioId) ?? null,
+    [effectiveUsuarioId, estudiantes, permissions.isEstudiante],
+  );
+
+  // Plan efectivo para consultar el informe de Avance (en modo "Todas las carreras" o búsqueda global usa el plan del alumno)
+  const effectiveAvancePlanId = useMemo(() => {
+    if (permissions.isEstudiante) return selectedPlanId;
+    if (
+      selectedCarreraId === 'ALL' ||
+      isGlobalSearchFallback ||
+      !selectedPlanId
+    ) {
+      return effectiveStudentObj?.plan_estudio_id
+        ? String(effectiveStudentObj.plan_estudio_id)
+        : selectedPlanId;
+    }
+    return selectedPlanId;
+  }, [
+    effectiveStudentObj,
+    isGlobalSearchFallback,
+    permissions.isEstudiante,
+    selectedCarreraId,
+    selectedPlanId,
+  ]);
 
   const reportRequestKey = useMemo(() => {
     if (activeTab === 'malla') {
       return selectedPlanId ? `malla|${selectedPlanId}|${reloadToken}` : '';
     }
     if (activeTab === 'avance') {
-      if (!selectedPlanId) return '';
+      if (!effectiveAvancePlanId) return '';
       if (!permissions.isEstudiante && !effectiveUsuarioId) return '';
-      return `avance|${selectedPlanId}|${permissions.isEstudiante ? 'self' : effectiveUsuarioId}|${reloadToken}`;
+      return `avance|${effectiveAvancePlanId}|${permissions.isEstudiante ? 'self' : effectiveUsuarioId}|${reloadToken}`;
     }
     return permissions.canSeeResumenOferta ? `oferta|${reloadToken}` : '';
   }, [
     activeTab,
+    effectiveAvancePlanId,
     effectiveUsuarioId,
     permissions.canSeeResumenOferta,
     permissions.isEstudiante,
@@ -333,10 +448,10 @@ export function InformesPage() {
           });
           toast.error(msg);
         });
-    } else if (activeTab === 'avance' && selectedPlanId) {
+    } else if (activeTab === 'avance' && effectiveAvancePlanId) {
       informesService
         .getAvanceEstudiante({
-          planEstudioId: Number(selectedPlanId),
+          planEstudioId: Number(effectiveAvancePlanId),
           usuarioId: permissions.isEstudiante
             ? undefined
             : Number(effectiveUsuarioId),
@@ -401,6 +516,7 @@ export function InformesPage() {
     };
   }, [
     activeTab,
+    effectiveAvancePlanId,
     effectiveUsuarioId,
     permissions.canSeeResumenOferta,
     permissions.isEstudiante,
@@ -632,7 +748,28 @@ export function InformesPage() {
           role="tab"
           aria-selected={activeTab === 'malla'}
           className={`report-tab ${activeTab === 'malla' ? 'report-tab--active' : ''}`}
-          onClick={() => setSelectedTab('malla')}
+          onClick={() => {
+            setSelectedTab('malla');
+            if (selectedCarreraId === 'ALL' && carreras.length > 0) {
+              const firstWithPlan =
+                carreras.find((c) =>
+                  allPlanes.some((p) => p.carrera_id === c.id),
+                ) ?? carreras[0];
+              setSelectedCarreraId(String(firstWithPlan.id));
+              const matchingPlanes = allPlanes.filter(
+                (p) => p.carrera_id === firstWithPlan.id,
+              );
+              if (matchingPlanes.length > 0) {
+                setPlanesLoaded({
+                  carreraId: String(firstWithPlan.id),
+                  data: matchingPlanes,
+                });
+                const vigente =
+                  matchingPlanes.find((p) => p.vigente) ?? matchingPlanes[0];
+                setSelectedPlanId(String(vigente.id));
+              }
+            }
+          }}
         >
           <FileSpreadsheet size={16} />
           <span>1. Malla Curricular y Prerrequisitos</span>
@@ -692,7 +829,9 @@ export function InformesPage() {
           ) : (
             <div className="form-group">
               <label htmlFor="inf-carrera" className="form-label">
-                Carrera
+                {activeTab === 'avance' && !permissions.isEstudiante
+                  ? 'Carrera (opcional)'
+                  : 'Carrera'}
               </label>
               <select
                 id="inf-carrera"
@@ -701,18 +840,28 @@ export function InformesPage() {
                 onChange={(e) => {
                   const nextCarreraId = e.target.value;
                   setSelectedCarreraId(nextCarreraId);
+                  setStudentSearch('');
                   if (permissions.isEstudiante) {
                     const nextPlans = misPlanes.filter(
                       (p) =>
                         String(p.carrera?.id ?? p.carrera_id) === nextCarreraId,
                     );
                     setSelectedPlanId(nextPlans[0] ? String(nextPlans[0].id) : '');
+                  } else if (nextCarreraId === 'ALL') {
+                    setSelectedPlanId('');
+                    setSelectedUsuarioId(null);
                   } else {
                     setSelectedPlanId('');
+                    setSelectedUsuarioId(null);
                   }
                 }}
                 disabled={loadingInit || carreras.length === 0}
               >
+                {activeTab === 'avance' && !permissions.isEstudiante && (
+                  <option value="ALL">
+                    Todas las carreras ({estudiantes.length} estudiantes)
+                  </option>
+                )}
                 {carreras.length === 0 ? (
                   <option value="">Sin carreras disponibles</option>
                 ) : (
@@ -746,16 +895,30 @@ export function InformesPage() {
           ) : (
             <div className="form-group">
               <label htmlFor="inf-plan" className="form-label">
-                Plan de Estudio
+                {activeTab === 'avance' && !permissions.isEstudiante
+                  ? 'Plan de Estudio (opcional)'
+                  : 'Plan de Estudio'}
               </label>
               <select
                 id="inf-plan"
                 className="form-control"
-                value={selectedPlanId}
-                onChange={(e) => setSelectedPlanId(e.target.value)}
-                disabled={loadingPlanes || planes.length === 0}
+                value={selectedCarreraId === 'ALL' ? '' : selectedPlanId}
+                onChange={(e) => {
+                  setSelectedPlanId(e.target.value);
+                  setStudentSearch('');
+                  if (!permissions.isEstudiante) {
+                    setSelectedUsuarioId(null);
+                  }
+                }}
+                disabled={
+                  selectedCarreraId === 'ALL' ||
+                  loadingPlanes ||
+                  planes.length === 0
+                }
               >
-                {planes.length === 0 ? (
+                {selectedCarreraId === 'ALL' ? (
+                  <option value="">Automático según el estudiante</option>
+                ) : planes.length === 0 ? (
                   <option value="">
                     {loadingPlanes
                       ? 'Cargando planes...'
@@ -776,30 +939,87 @@ export function InformesPage() {
           {activeTab === 'avance' &&
             (!permissions.isEstudiante ? (
               <div className="form-group">
-                <label htmlFor="inf-estudiante" className="form-label">
-                  Estudiante
-                </label>
-                <select
-                  id="inf-estudiante"
-                  className="form-control"
-                  value={effectiveUsuarioId}
-                  onChange={(e) => setSelectedUsuarioId(e.target.value)}
-                  disabled={loadingEstudiantes || estudiantes.length === 0}
-                >
-                  {estudiantes.length === 0 ? (
-                    <option value="">
-                      {loadingEstudiantes
-                        ? 'Cargando estudiantes...'
-                        : 'No se encontraron estudiantes'}
-                    </option>
-                  ) : (
-                    estudiantes.map((est) => (
-                      <option key={est.id} value={String(est.id)}>
-                        {est.nombre_completo} (CI: {est.ci})
+                <div className="student-field-header">
+                  <label htmlFor="inf-estudiante" className="form-label">
+                    Estudiante
+                  </label>
+                  <span className="student-count-pill">
+                    {loadingEstudiantes
+                      ? '...'
+                      : isGlobalSearchFallback
+                        ? `${estudiantesFiltrados.length} en otras carreras`
+                        : studentSearch.trim()
+                          ? `${estudiantesFiltrados.length} de ${estudiantesEnAlcance.length}`
+                          : selectedCarreraId === 'ALL'
+                            ? `${estudiantesEnAlcance.length} estudiantes`
+                            : `${estudiantesEnAlcance.length} alumno${estudiantesEnAlcance.length === 1 ? '' : 's'} en este plan`}
+                  </span>
+                </div>
+                <div className="student-selector-stack">
+                  <div className="search-input-wrap search-input-wrap--sm">
+                    <Search size={14} className="search-input-wrap__icon" />
+                    <input
+                      type="text"
+                      className="form-control form-control--sm"
+                      placeholder="Buscar por nombre, correo (est_...) o CI..."
+                      value={studentSearch}
+                      onChange={(e) => setStudentSearch(e.target.value)}
+                      aria-label="Buscar estudiante por nombre, correo o CI"
+                    />
+                  </div>
+                  <select
+                    id="inf-estudiante"
+                    className="form-control"
+                    value={effectiveUsuarioId}
+                    onChange={(e) => {
+                      const nextUid = e.target.value;
+                      setSelectedUsuarioId(nextUid);
+                      const chosenEst = estudiantes.find(
+                        (st) => String(st.id) === nextUid,
+                      );
+                      if (
+                        isGlobalSearchFallback &&
+                        chosenEst?.plan_estudio_id != null
+                      ) {
+                        const targetPlan = planesById.get(
+                          chosenEst.plan_estudio_id,
+                        );
+                        if (targetPlan) {
+                          const targetCarreraPlanes = allPlanes.filter(
+                            (p) => p.carrera_id === targetPlan.carrera_id,
+                          );
+                          setSelectedCarreraId(String(targetPlan.carrera_id));
+                          if (targetCarreraPlanes.length > 0) {
+                            setPlanesLoaded({
+                              carreraId: String(targetPlan.carrera_id),
+                              data: targetCarreraPlanes,
+                            });
+                          }
+                          setSelectedPlanId(String(targetPlan.id));
+                        }
+                      }
+                    }}
+                    disabled={
+                      loadingEstudiantes || estudiantesFiltrados.length === 0
+                    }
+                  >
+                    {estudiantesFiltrados.length === 0 ? (
+                      <option value="">
+                        {loadingEstudiantes
+                          ? 'Cargando estudiantes...'
+                          : studentSearch.trim()
+                            ? 'Sin coincidencias para esa búsqueda'
+                            : 'Sin estudiantes en este plan'}
                       </option>
-                    ))
-                  )}
-                </select>
+                    ) : (
+                      estudiantesFiltrados.map((est) => (
+                        <option key={est.id} value={String(est.id)}>
+                          {formatStudentOptionLabel(est)}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
               </div>
             ) : (
               <div className="form-group">

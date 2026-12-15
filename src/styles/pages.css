@@ -2488,6 +2488,52 @@
 }
 
 /* =========================================================
+   Selector Contextual de Estudiantes (M6, M7, M5)
+   ========================================================= */
+.student-field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.student-field-header .form-label {
+  margin-bottom: 0;
+}
+
+.student-count-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: var(--radius-full);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
+.student-selector-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.search-input-wrap--sm {
+  width: 100%;
+  min-width: 0;
+  flex: none;
+}
+
+.form-control--sm {
+  min-height: 34px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+  font-size: 12.5px;
+}
+
+/* =========================================================
    Estilos Profesionales de Impresión / Exportación a PDF
    ========================================================= */
 @media print {
