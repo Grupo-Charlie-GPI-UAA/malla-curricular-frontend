@@ -1,4 +1,11 @@
 import { api } from './api';
+import {
+  normalizeInformeAvanceResponse,
+  normalizeInformeMallaResponse,
+  normalizeInformeResumenOfertaResponse,
+  normalizeMallaDinamicaResponse,
+  normalizeSimularMallaResponse,
+} from '../utils/incremento3Normalizers';
 import type {
   Asignatura,
   Carrera,
@@ -13,12 +20,18 @@ import type {
   CreateRolPayload,
   CreateUsuarioPayload,
   Facultad,
+  InformeAvanceEstudianteResponse,
+  InformeMallaResponse,
+  InformeResumenOfertaResponse,
   LoginPayload,
   LoginResponse,
+  MallaDinamicaResponse,
   PlanAsignatura,
   PlanEstudio,
   RequisitoCreditos,
   Rol,
+  SimularMallaPayload,
+  SimularMallaResponse,
   UpdateAsignaturaPayload,
   UpdateCarreraPayload,
   UpdateCorrelativaPayload,
@@ -369,3 +382,58 @@ export const historialAcademicoService = {
   },
 };
 
+// ==========================================
+// MÓDULO 6: MALLA CURRICULAR DINÁMICA
+// ==========================================
+
+export const mallaDinamicaService = {
+  async getByPlan(
+    planEstudioId: number,
+    usuarioId?: number,
+  ): Promise<MallaDinamicaResponse> {
+    const { data } = await api.get<unknown>(
+      `/malla-dinamica/plan/${planEstudioId}`,
+      {
+        params: usuarioId ? { usuarioId } : undefined,
+      },
+    );
+    return normalizeMallaDinamicaResponse(data);
+  },
+
+  async simular(payload: SimularMallaPayload): Promise<SimularMallaResponse> {
+    const { data } = await api.post<unknown>('/malla-dinamica/simular', payload);
+    return normalizeSimularMallaResponse(data);
+  },
+};
+
+// ==========================================
+// MÓDULO 7: INFORMES ACADÉMICOS
+// ==========================================
+
+export const informesService = {
+  async getMalla(planEstudioId: number): Promise<InformeMallaResponse> {
+    const { data } = await api.get<unknown>(`/informes/malla/${planEstudioId}`);
+    return normalizeInformeMallaResponse(data);
+  },
+
+  async getAvanceEstudiante(params: {
+    planEstudioId: number;
+    usuarioId?: number;
+  }): Promise<InformeAvanceEstudianteResponse> {
+    const query: Record<string, number> = {
+      planEstudioId: params.planEstudioId,
+    };
+    if (params.usuarioId) {
+      query.usuarioId = params.usuarioId;
+    }
+    const { data } = await api.get<unknown>('/informes/avance-estudiante', {
+      params: query,
+    });
+    return normalizeInformeAvanceResponse(data);
+  },
+
+  async getResumenOferta(): Promise<InformeResumenOfertaResponse> {
+    const { data } = await api.get<unknown>('/informes/resumen-oferta');
+    return normalizeInformeResumenOfertaResponse(data);
+  },
+};

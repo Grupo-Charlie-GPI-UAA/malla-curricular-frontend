@@ -37,6 +37,8 @@ export interface UserPermissions {
   canAssignAdminRole: boolean;
   /** Crear/Editar/Eliminar en Facultades, Carreras, Planes, Asignaturas y Estructura Semestral */
   canWriteAcademic: boolean;
+  /** Ver informe Resumen de Oferta Académica UAA (todos excepto ESTUDIANTE) */
+  canSeeResumenOferta: boolean;
 }
 
 export function getUserPermissions(usuario: Usuario | null): UserPermissions {
@@ -63,5 +65,6 @@ export function getUserPermissions(usuario: Usuario | null): UserPermissions {
     canDeleteUsuarios: isAdmin,
     canAssignAdminRole: isAdmin,
     canWriteAcademic: isAdmin || isCoordinador,
+    canSeeResumenOferta: isAdmin || isCoordinador || isSecretaria || isDocente,
   };
 }

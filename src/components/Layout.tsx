@@ -5,6 +5,7 @@ import {
   BookMarked,
   BookOpen,
   Building2,
+  FileBarChart2,
   FileSpreadsheet,
   Gauge,
   GitBranch,
@@ -16,6 +17,7 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
+  Network,
   ShieldCheck,
   Users,
   X,
@@ -288,6 +290,46 @@ export function Layout({ onOpenManual }: LayoutProps) {
                 >
                   <History size={17} />
                   <span>Historial Académico</span>
+                </NavLink>
+              </li>
+            </ul>
+          </div>
+
+          {/* Módulo 6: Malla Dinámica */}
+          <div>
+            <div className="sidebar__group-label">
+              Módulo 6 · Malla Dinámica
+            </div>
+
+            <ul className="sidebar__list">
+              <li>
+                <NavLink
+                  to="/malla-dinamica"
+                  className={navLinkClass}
+                  onClick={closeSidebar}
+                >
+                  <Network size={17} />
+                  <span>Malla Dinámica</span>
+                </NavLink>
+              </li>
+            </ul>
+          </div>
+
+          {/* Módulo 7: Informes */}
+          <div>
+            <div className="sidebar__group-label">
+              Módulo 7 · Informes
+            </div>
+
+            <ul className="sidebar__list">
+              <li>
+                <NavLink
+                  to="/informes"
+                  className={navLinkClass}
+                  onClick={closeSidebar}
+                >
+                  <FileBarChart2 size={17} />
+                  <span>Informes Académicos</span>
                 </NavLink>
               </li>
             </ul>

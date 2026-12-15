@@ -552,6 +552,85 @@ export const MANUAL_USUARIO: Record<string, ManualPantalla> = {
       'Antes de guardar los cambios, compruebe que la información ingresada sea correcta.',
     ],
   },
+
+  '/malla-dinamica': {
+    ruta: '/malla-dinamica',
+    modulo: 'Módulo 6 — Malla Dinámica',
+    titulo: 'Malla Curricular Dinámica',
+    resumen:
+      'Presenta la malla curricular completa del plan de estudio en columnas horizontales por semestre, integrando el historial académico del estudiante, el estado de cada materia (aprobada, convalidada, en curso, habilitada, reprobada o bloqueada), la cadena interactiva de prerrequisitos y un simulador de materias habilitadas.',
+    secciones: [
+      {
+        titulo: 'Consultar la malla curricular dinámica',
+        pasos: [
+          'Seleccione la Carrera y luego el Plan de Estudio en el panel superior de filtros en cascada.',
+          'Si su rol es distinto a ESTUDIANTE, elija un estudiante en el selector correspondiente para evaluar su avance real (o seleccione la estructura base del plan). Los estudiantes visualizan automáticamente su propio historial.',
+          'Revise los indicadores superiores (KPIs): créditos aprobados sobre el total, porcentaje de avance con barra de progreso, materias aprobadas, habilitadas para cursar, en curso y bloqueadas.',
+        ],
+      },
+      {
+        titulo: 'Explorar prerrequisitos y motivos de bloqueo',
+        pasos: [
+          'Identifique el estado de cada asignatura mediante el código de colores y la leyenda superior: verde (aprobada/convalidada), azul (en curso), ámbar/dorado (habilitada), rojo (reprobada) y gris (bloqueada).',
+          'Haga clic sobre cualquier tarjeta de asignatura para resaltar visualmente sus prerrequisitos directos y las materias que desbloquea en semestres posteriores.',
+          'Consulte el panel contextual superior (o presione "Ver ficha completa") para ver créditos, calificación, período, requisitos de créditos mínimos y los motivos exactos de bloqueo.',
+          'Utilice el buscador y el filtro por estado para localizar rápidamente materias específicas dentro de la malla.',
+        ],
+      },
+      {
+        titulo: 'Utilizar el Modo Simulación de materias habilitadas',
+        pasos: [
+          'Presione el botón "Modo Simulación" en la esquina superior derecha. Aparecerá un aviso confirmando que la simulación es temporal y no altera el historial académico oficial.',
+          'Haga clic sobre cualquier asignatura con código fijo para marcarla o desmarcarla como aprobada hipotéticamente.',
+          'El sistema consultará automáticamente el motor de simulación para recalcular en tiempo real los créditos proyectados, el porcentaje de avance y las nuevas materias que quedarían habilitadas.',
+          'Presione "Restablecer simulación" para volver al historial oficial o "Salir de Simulación" para regresar al modo de consulta.',
+        ],
+      },
+    ],
+    consejos: [
+      'En pantallas con muchos semestres, desplace horizontalmente el tablero de columnas para recorrer desde el primer hasta el último semestre.',
+      'Los cambios realizados en el Modo Simulación nunca modifican la base de datos ni el historial académico oficial del estudiante.',
+      'Haga clic sobre los chips de prerrequisitos o materias desbloqueadas en el panel de detalle para navegar directamente a esas asignaturas.',
+    ],
+  },
+
+  '/informes': {
+    ruta: '/informes',
+    modulo: 'Módulo 7 — Informes',
+    titulo: 'Informes Académicos',
+    resumen:
+      'Permite generar, previsualizar con membrete institucional de la UAA, imprimir o exportar a PDF y descargar en CSV los reportes oficiales del sistema: Malla Curricular y Prerrequisitos, Avance Curricular del Estudiante y Resumen de Oferta Académica Institucional.',
+    secciones: [
+      {
+        titulo: 'Seleccionar el tipo de informe',
+        pasos: [
+          'Elija una de las pestañas disponibles en la parte superior según sus permisos de rol.',
+          '1. Malla Curricular y Prerrequisitos: disponible para todos los roles; seleccione Carrera y Plan de Estudio para listar materias por semestre, créditos, correlativas y créditos mínimos.',
+          '2. Avance Curricular del Estudiante: seleccione Carrera, Plan de Estudio y Estudiante (los usuarios con rol ESTUDIANTE consultan automáticamente solo su propio avance).',
+          '3. Resumen de Oferta Académica UAA: disponible para ADMIN, COORDINADOR, SECRETARIA y DOCENTE; muestra el consolidado institucional de facultades, carreras, planes vigentes y catálogo de asignaturas.',
+        ],
+      },
+      {
+        titulo: 'Revisar la vista previa institucional',
+        pasos: [
+          'Verifique en el membrete superior el escudo de la UAA, la fecha de emisión, el usuario emisor y los filtros aplicados al reporte.',
+          'Analice las tarjetas de KPIs resumidos y la tabla detallada correspondiente al informe seleccionado.',
+          'Presione "Actualizar" si necesita recargar los datos más recientes desde el servidor.',
+        ],
+      },
+      {
+        titulo: 'Exportar a PDF (Imprimir) o descargar en CSV',
+        pasos: [
+          'Haga clic en "Exportar / Imprimir PDF" para abrir el diálogo de impresión del navegador. El diseño de impresión oculta automáticamente el menú lateral, la barra superior y los controles para generar un documento limpio listo para guardar como PDF o imprimir en hoja A4.',
+          'Haga clic en "Exportar CSV" para descargar inmediatamente la tabla visible en un archivo compatible con Microsoft Excel y LibreOffice Calc (codificado en UTF-8).',
+        ],
+      },
+    ],
+    consejos: [
+      'En el diálogo de impresión del navegador, active la opción "Gráficos de fondo" si desea conservar los colores suaves de las insignias de estado en el PDF.',
+      'Verifique los filtros seleccionados antes de emitir el reporte oficial para asegurarse de que correspondan a la carrera, plan o estudiante correcto.',
+    ],
+  },
 };
 
 export const MANUAL_ROUTES_ORDER = [
@@ -568,6 +647,8 @@ export const MANUAL_ROUTES_ORDER = [
   '/correlativas',
   '/creditos-minimos',
   '/historial-academico',
+  '/malla-dinamica',
+  '/informes',
 ] as const;
 
 export function getManualForPath(pathname: string): ManualPantalla {

@@ -20,7 +20,9 @@ import { DashboardPage } from './pages/DashboardPage';
 import { EstructuraSemestralPage } from './pages/EstructuraSemestralPage';
 import { FacultadesPage } from './pages/FacultadesPage';
 import { HistorialAcademicoPage } from './pages/HistorialAcademicoPage';
+import { InformesPage } from './pages/InformesPage';
 import { LoginPage } from './pages/LoginPage';
+import { MallaDinamicaPage } from './pages/MallaDinamicaPage';
 import { PlanesEstudioPage } from './pages/PlanesEstudioPage';
 import { PrerrequisitosPage } from './pages/PrerrequisitosPage';
 import { RolesPage } from './pages/RolesPage';
@@ -99,6 +101,15 @@ function AppRoutes() {
               path="/historial-academico"
               element={<HistorialAcademicoPage />}
             />
+
+            {/* Modulo 6: Malla curricular dinamica */}
+            <Route
+              path="/malla-dinamica"
+              element={<MallaDinamicaPage />}
+            />
+
+            {/* Modulo 7: Informes academicos */}
+            <Route path="/informes" element={<InformesPage />} />
           </Route>
         </Route>
 

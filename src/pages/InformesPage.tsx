@@ -1,0 +1,1135 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  Building2,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  GraduationCap,
+  Printer,
+  RefreshCw,
+  UserCheck,
+} from 'lucide-react';
+import uaaLogo from '../assets/logo-uaa-institucional.png.png';
+import { useAuth } from '../context/authContextStore';
+import { useToast } from '../context/toastContextStore';
+import { useEstudiantesCatalog } from '../hooks/useEstudiantesCatalog';
+import { getErrorMessage } from '../services/api';
+import {
+  carrerasService,
+  informesService,
+  planesEstudioService,
+} from '../services/endpoints';
+import type {
+  Carrera,
+  EstadoMateriaMalla,
+  InformeAvanceEstudianteResponse,
+  InformeMallaResponse,
+  InformeResumenOfertaResponse,
+  PlanEstudio,
+} from '../types/models';
+import { downloadCsvFile } from '../utils/csvExport';
+import { getUserPermissions } from '../utils/permissions';
+
+type ReportTab = 'malla' | 'avance' | 'oferta';
+
+const ESTADO_LABELS: Record<EstadoMateriaMalla, string> = {
+  APROBADO: 'Aprobada',
+  CONVALIDADO: 'Convalidada',
+  EN_CURSO: 'En curso',
+  HABILITADA: 'Habilitada',
+  REPROBADO: 'Reprobada',
+  BLOQUEADA: 'Bloqueada',
+};
+
+const ESTADO_BADGE_CLASS: Record<EstadoMateriaMalla, string> = {
+  APROBADO: 'malla-badge--aprobado',
+  CONVALIDADO: 'malla-badge--aprobado',
+  EN_CURSO: 'malla-badge--en-curso',
+  HABILITADA: 'malla-badge--habilitada',
+  REPROBADO: 'malla-badge--reprobado',
+  BLOQUEADA: 'malla-badge--bloqueada',
+};
+
+function formatDateTime(iso?: string): string {
+  const date = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(date.getTime())) {
+    return new Date().toLocaleString('es-PY');
+  }
+  return date.toLocaleString('es-PY', {
+    year: 'numeric',
+    month: 'long',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function getDateStamp(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+interface PlanesLoadedState {
+  carreraId: string;
+  data: PlanEstudio[];
+}
+
+interface ReportLoadedState {
+  key: string;
+  malla: InformeMallaResponse | null;
+  avance: InformeAvanceEstudianteResponse | null;
+  oferta: InformeResumenOfertaResponse | null;
+  error: string;
+}
+
+export function InformesPage() {
+  const { usuario } = useAuth();
+  const toast = useToast();
+  const permissions = getUserPermissions(usuario);
+
+  const { estudiantes, loading: loadingEstudiantes } = useEstudiantesCatalog({
+    isEstudiante: permissions.isEstudiante,
+    canAccessUsuarios: permissions.canAccessUsuarios,
+    currentUser: usuario,
+  });
+
+  const [selectedTab, setSelectedTab] = useState<ReportTab>('malla');
+  const activeTab: ReportTab =
+    selectedTab === 'oferta' && !permissions.canSeeResumenOferta
+      ? 'malla'
+      : selectedTab;
+
+  // Filtros compartidos
+  const [carreras, setCarreras] = useState<Carrera[]>([]);
+  const [loadingInit, setLoadingInit] = useState(true);
+  const [selectedCarreraId, setSelectedCarreraId] = useState('');
+  const [planesLoaded, setPlanesLoaded] = useState<PlanesLoadedState | null>(
+    null,
+  );
+  const [selectedPlanId, setSelectedPlanId] = useState('');
+  const [selectedUsuarioId, setSelectedUsuarioId] = useState<string | null>(
+    null,
+  );
+  const [reloadToken, setReloadToken] = useState(0);
+
+  // Datos cargados por clave de solicitud
+  const [reportLoaded, setReportLoaded] = useState<ReportLoadedState | null>(
+    null,
+  );
+
+  // Cargar carreras inicialmente
+  useEffect(() => {
+    let mounted = true;
+    carrerasService
+      .getAll()
+      .then((data) => {
+        if (!mounted) return;
+        setCarreras(data);
+        if (data.length > 0) {
+          setSelectedCarreraId(String(data[0].id));
+        }
+      })
+      .catch((err: unknown) => {
+        if (mounted) {
+          toast.error(
+            getErrorMessage(err, 'No se pudieron cargar las carreras.'),
+          );
+        }
+      })
+      .finally(() => {
+        if (mounted) setLoadingInit(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [toast]);
+
+  // Cargar planes al cambiar carrera
+  useEffect(() => {
+    if (!selectedCarreraId) return;
+
+    let mounted = true;
+    planesEstudioService
+      .getAll(Number(selectedCarreraId))
+      .then((data) => {
+        if (!mounted) return;
+        setPlanesLoaded({ carreraId: selectedCarreraId, data });
+        const vigente = data.find((p) => p.vigente) ?? data[0];
+        setSelectedPlanId(vigente ? String(vigente.id) : '');
+      })
+      .catch((err: unknown) => {
+        if (mounted) {
+          toast.error(
+            getErrorMessage(
+              err,
+              'No se pudieron cargar los planes de estudio.',
+            ),
+          );
+          setPlanesLoaded({ carreraId: selectedCarreraId, data: [] });
+          setSelectedPlanId('');
+        }
+      });
+
+    return () => {
+      mounted = false;
+    };
+  }, [selectedCarreraId, toast]);
+
+  const planes = useMemo(
+    () =>
+      planesLoaded?.carreraId === selectedCarreraId ? planesLoaded.data : [],
+    [planesLoaded, selectedCarreraId],
+  );
+  const loadingPlanes =
+    Boolean(selectedCarreraId) && planesLoaded?.carreraId !== selectedCarreraId;
+
+  const effectiveUsuarioId = useMemo(() => {
+    if (permissions.isEstudiante) return '';
+    if (selectedUsuarioId !== null) return selectedUsuarioId;
+    return estudiantes[0] ? String(estudiantes[0].id) : '';
+  }, [estudiantes, permissions.isEstudiante, selectedUsuarioId]);
+
+  const reportRequestKey = useMemo(() => {
+    if (activeTab === 'malla') {
+      return selectedPlanId ? `malla|${selectedPlanId}|${reloadToken}` : '';
+    }
+    if (activeTab === 'avance') {
+      if (!selectedPlanId) return '';
+      if (!permissions.isEstudiante && !effectiveUsuarioId) return '';
+      return `avance|${selectedPlanId}|${permissions.isEstudiante ? 'self' : effectiveUsuarioId}|${reloadToken}`;
+    }
+    return permissions.canSeeResumenOferta ? `oferta|${reloadToken}` : '';
+  }, [
+    activeTab,
+    effectiveUsuarioId,
+    permissions.canSeeResumenOferta,
+    permissions.isEstudiante,
+    reloadToken,
+    selectedPlanId,
+  ]);
+
+  // Cargar el informe activo de forma asíncrona sin setState síncrono en el efecto
+  useEffect(() => {
+    if (!reportRequestKey) return;
+
+    let mounted = true;
+
+    if (activeTab === 'malla' && selectedPlanId) {
+      informesService
+        .getMalla(Number(selectedPlanId))
+        .then((data) => {
+          if (!mounted) return;
+          setReportLoaded({
+            key: reportRequestKey,
+            malla: data,
+            avance: null,
+            oferta: null,
+            error: '',
+          });
+        })
+        .catch((err: unknown) => {
+          if (!mounted) return;
+          const msg = getErrorMessage(
+            err,
+            'No se pudo generar el informe de Malla Curricular y Prerrequisitos.',
+          );
+          setReportLoaded({
+            key: reportRequestKey,
+            malla: null,
+            avance: null,
+            oferta: null,
+            error: msg,
+          });
+          toast.error(msg);
+        });
+    } else if (activeTab === 'avance' && selectedPlanId) {
+      informesService
+        .getAvanceEstudiante({
+          planEstudioId: Number(selectedPlanId),
+          usuarioId: permissions.isEstudiante
+            ? undefined
+            : Number(effectiveUsuarioId),
+        })
+        .then((data) => {
+          if (!mounted) return;
+          setReportLoaded({
+            key: reportRequestKey,
+            malla: null,
+            avance: data,
+            oferta: null,
+            error: '',
+          });
+        })
+        .catch((err: unknown) => {
+          if (!mounted) return;
+          const msg = getErrorMessage(
+            err,
+            'No se pudo generar el informe de Avance Curricular del Estudiante.',
+          );
+          setReportLoaded({
+            key: reportRequestKey,
+            malla: null,
+            avance: null,
+            oferta: null,
+            error: msg,
+          });
+          toast.error(msg);
+        });
+    } else if (activeTab === 'oferta' && permissions.canSeeResumenOferta) {
+      informesService
+        .getResumenOferta()
+        .then((data) => {
+          if (!mounted) return;
+          setReportLoaded({
+            key: reportRequestKey,
+            malla: null,
+            avance: null,
+            oferta: data,
+            error: '',
+          });
+        })
+        .catch((err: unknown) => {
+          if (!mounted) return;
+          const msg = getErrorMessage(
+            err,
+            'No se pudo generar el informe de Resumen de Oferta Académica UAA.',
+          );
+          setReportLoaded({
+            key: reportRequestKey,
+            malla: null,
+            avance: null,
+            oferta: null,
+            error: msg,
+          });
+          toast.error(msg);
+        });
+    }
+
+    return () => {
+      mounted = false;
+    };
+  }, [
+    activeTab,
+    effectiveUsuarioId,
+    permissions.canSeeResumenOferta,
+    permissions.isEstudiante,
+    reportRequestKey,
+    selectedPlanId,
+    toast,
+  ]);
+
+  const loadingReport =
+    Boolean(reportRequestKey) && reportLoaded?.key !== reportRequestKey;
+  const activeData =
+    reportLoaded?.key === reportRequestKey ? reportLoaded : null;
+  const informeMalla = activeData?.malla ?? null;
+  const informeAvance = activeData?.avance ?? null;
+  const informeOferta = activeData?.oferta ?? null;
+  const errorMsg = activeData?.error ?? '';
+
+  const selectedCarrera = useMemo(
+    () => carreras.find((c) => String(c.id) === selectedCarreraId) ?? null,
+    [carreras, selectedCarreraId],
+  );
+  const selectedPlan = useMemo(
+    () => planes.find((p) => String(p.id) === selectedPlanId) ?? null,
+    [planes, selectedPlanId],
+  );
+  const selectedStudent = useMemo(
+    () =>
+      permissions.isEstudiante && usuario
+        ? {
+            id: usuario.id,
+            nombre_completo: usuario.nombre_completo,
+            ci: usuario.ci,
+            email: usuario.email,
+          }
+        : estudiantes.find((e) => String(e.id) === effectiveUsuarioId) ?? null,
+    [effectiveUsuarioId, estudiantes, permissions.isEstudiante, usuario],
+  );
+
+  const hasPrintableData =
+    (activeTab === 'malla' && Boolean(informeMalla)) ||
+    (activeTab === 'avance' && Boolean(informeAvance)) ||
+    (activeTab === 'oferta' && Boolean(informeOferta));
+
+  const handlePrintPdf = () => {
+    if (!hasPrintableData) {
+      toast.warning('No hay un informe cargado para imprimir o exportar.');
+      return;
+    }
+    window.print();
+  };
+
+  const handleExportCsv = () => {
+    const stamp = getDateStamp();
+
+    if (activeTab === 'malla' && informeMalla) {
+      const headers = [
+        'Semestre',
+        'Orden',
+        'Código',
+        'Asignatura',
+        'Tipo',
+        'Créditos',
+        'Créd. Presenciales',
+        'Créd. Práctica',
+        'Prerrequisitos',
+        'Créditos Mínimos',
+      ];
+      const rows = informeMalla.semestres.flatMap((sem) =>
+        sem.materias.map((m) => [
+          sem.numero_semestre,
+          m.orden,
+          m.codigo,
+          m.nombre,
+          m.tipo,
+          m.creditos,
+          m.horas_teoricas,
+          m.horas_practicas,
+          m.prerrequisitos.length > 0 ? m.prerrequisitos.join(' | ') : 'Ninguno',
+          m.creditos_minimos ?? '—',
+        ]),
+      );
+      const code = selectedCarrera?.codigo ?? `plan-${informeMalla.plan_estudio.id}`;
+      downloadCsvFile(`informe-malla-${code}-${stamp}.csv`, headers, rows);
+      toast.success('Archivo CSV de Malla Curricular descargado.');
+      return;
+    }
+
+    if (activeTab === 'avance' && informeAvance) {
+      const headers = [
+        'Semestre',
+        'Código',
+        'Asignatura',
+        'Tipo',
+        'Créditos',
+        'Estado',
+        'Período',
+        'Nota',
+        'Intento',
+        'Observaciones / Motivos de Bloqueo',
+      ];
+      const rows = informeAvance.detalle.map((item) => [
+        item.numero_semestre,
+        item.codigo,
+        item.nombre,
+        item.tipo,
+        item.creditos,
+        ESTADO_LABELS[item.estado],
+        item.periodo ?? '—',
+        item.nota ?? '—',
+        item.intento ?? '—',
+        item.motivos_bloqueo.length > 0
+          ? item.motivos_bloqueo.join(' | ')
+          : '—',
+      ]);
+      const ci =
+        informeAvance.estudiante?.ci ?? selectedStudent?.ci ?? 'estudiante';
+      downloadCsvFile(`informe-avance-${ci}-${stamp}.csv`, headers, rows);
+      toast.success('Archivo CSV de Avance Curricular descargado.');
+      return;
+    }
+
+    if (activeTab === 'oferta' && informeOferta) {
+      const headers = [
+        'Código Facultad',
+        'Facultad',
+        'Estado',
+        'Carreras Totales',
+        'Carreras Activas',
+        'Planes Totales',
+        'Planes Vigentes',
+        'Materias en Planes',
+      ];
+      const rows = informeOferta.facultades.map((f) => [
+        f.codigo,
+        f.nombre,
+        f.activo ? 'Activa' : 'Inactiva',
+        f.total_carreras,
+        f.carreras_activas,
+        f.total_planes,
+        f.planes_vigentes,
+        f.total_asignaturas_plan,
+      ]);
+      downloadCsvFile(`informe-oferta-academica-uaa-${stamp}.csv`, headers, rows);
+      toast.success('Archivo CSV de Oferta Académica UAA descargado.');
+      return;
+    }
+
+    toast.warning('No hay datos cargados para exportar a CSV.');
+  };
+
+  const reportTitleMap: Record<ReportTab, string> = {
+    malla: 'Informe de Malla Curricular y Prerrequisitos',
+    avance: 'Informe de Avance Curricular del Estudiante',
+    oferta: 'Resumen de Oferta Académica Institucional UAA',
+  };
+
+  const currentFechaEmision =
+    activeTab === 'malla'
+      ? informeMalla?.fecha_emision
+      : activeTab === 'avance'
+        ? informeAvance?.fecha_emision
+        : informeOferta?.fecha_emision;
+
+  return (
+    <div className="informes-page">
+      {/* Encabezado de página (se oculta al imprimir) */}
+      <div className="page-header no-print">
+        <div>
+          <h1 className="page-header__title">Informes Académicos</h1>
+          <p className="page-header__subtitle">
+            Generación de reportes oficiales con membrete institucional UAA,
+            exportación limpia a PDF e impresión y descarga en formato CSV.
+          </p>
+        </div>
+
+        <div className="page-header__actions">
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={() => setReloadToken((n) => n + 1)}
+            disabled={loadingReport || !reportRequestKey}
+          >
+            <RefreshCw size={16} />
+            <span>Actualizar</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn--secondary"
+            onClick={handleExportCsv}
+            disabled={!hasPrintableData || loadingReport}
+          >
+            <Download size={16} />
+            <span>Exportar CSV</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn btn--primary"
+            onClick={handlePrintPdf}
+            disabled={!hasPrintableData || loadingReport}
+          >
+            <Printer size={16} />
+            <span>Exportar / Imprimir PDF</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Pestañas de selección de informe (no-print) */}
+      <div
+        className="report-tabs no-print"
+        role="tablist"
+        aria-label="Tipos de informe"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'malla'}
+          className={`report-tab ${activeTab === 'malla' ? 'report-tab--active' : ''}`}
+          onClick={() => setSelectedTab('malla')}
+        >
+          <FileSpreadsheet size={16} />
+          <span>1. Malla Curricular y Prerrequisitos</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'avance'}
+          className={`report-tab ${activeTab === 'avance' ? 'report-tab--active' : ''}`}
+          onClick={() => setSelectedTab('avance')}
+        >
+          <GraduationCap size={16} />
+          <span>2. Avance Curricular del Estudiante</span>
+        </button>
+
+        {permissions.canSeeResumenOferta && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'oferta'}
+            className={`report-tab ${activeTab === 'oferta' ? 'report-tab--active' : ''}`}
+            onClick={() => setSelectedTab('oferta')}
+          >
+            <Building2 size={16} />
+            <span>3. Resumen de Oferta Académica UAA</span>
+          </button>
+        )}
+      </div>
+
+      {/* Filtros contextuales según la pestaña (no-print) */}
+      {activeTab !== 'oferta' && (
+        <section
+          className="card selector-panel no-print"
+          aria-label="Filtros del informe"
+        >
+          <div className="form-group">
+            <label htmlFor="inf-carrera" className="form-label">
+              Carrera
+            </label>
+            <select
+              id="inf-carrera"
+              className="form-control"
+              value={selectedCarreraId}
+              onChange={(e) => {
+                setSelectedCarreraId(e.target.value);
+                setSelectedPlanId('');
+              }}
+              disabled={loadingInit || carreras.length === 0}
+            >
+              {carreras.length === 0 ? (
+                <option value="">Sin carreras disponibles</option>
+              ) : (
+                carreras.map((c) => (
+                  <option key={c.id} value={String(c.id)}>
+                    {c.codigo} — {c.nombre}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          <div className="form-group">
+            <label htmlFor="inf-plan" className="form-label">
+              Plan de Estudio
+            </label>
+            <select
+              id="inf-plan"
+              className="form-control"
+              value={selectedPlanId}
+              onChange={(e) => setSelectedPlanId(e.target.value)}
+              disabled={loadingPlanes || planes.length === 0}
+            >
+              {planes.length === 0 ? (
+                <option value="">
+                  {loadingPlanes
+                    ? 'Cargando planes...'
+                    : 'Sin planes disponibles'}
+                </option>
+              ) : (
+                planes.map((p) => (
+                  <option key={p.id} value={String(p.id)}>
+                    {p.nombre_plan} ({p.codigo_resolucion})
+                    {p.vigente ? ' · Vigente' : ''}
+                  </option>
+                ))
+              )}
+            </select>
+          </div>
+
+          {activeTab === 'avance' &&
+            (!permissions.isEstudiante ? (
+              <div className="form-group">
+                <label htmlFor="inf-estudiante" className="form-label">
+                  Estudiante
+                </label>
+                <select
+                  id="inf-estudiante"
+                  className="form-control"
+                  value={effectiveUsuarioId}
+                  onChange={(e) => setSelectedUsuarioId(e.target.value)}
+                  disabled={loadingEstudiantes || estudiantes.length === 0}
+                >
+                  {estudiantes.length === 0 ? (
+                    <option value="">
+                      {loadingEstudiantes
+                        ? 'Cargando estudiantes...'
+                        : 'No se encontraron estudiantes'}
+                    </option>
+                  ) : (
+                    estudiantes.map((est) => (
+                      <option key={est.id} value={String(est.id)}>
+                        {est.nombre_completo} (CI: {est.ci})
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+            ) : (
+              <div className="form-group">
+                <span className="form-label">Estudiante consultado</span>
+                <div className="malla-student-readonly">
+                  <UserCheck size={16} />
+                  <span>
+                    <strong>{usuario?.nombre_completo}</strong> · CI{' '}
+                    {usuario?.ci ?? '—'}
+                  </span>
+                </div>
+              </div>
+            ))}
+        </section>
+      )}
+
+      {errorMsg && (
+        <div className="alert alert--error no-print" style={{ marginBottom: 18 }}>
+          <AlertTriangle size={18} />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {/* Área de vista previa e impresión oficial */}
+      {loadingInit || loadingReport ? (
+        <div className="card">
+          <div className="state-box">
+            <div className="spinner" />
+            <div className="state-box__title">Generando informe oficial...</div>
+            <p className="state-box__desc">
+              Consultando registros académicos institucionales de la UAA.
+            </p>
+          </div>
+        </div>
+      ) : !hasPrintableData ? (
+        <div className="card">
+          <div className="state-box">
+            <div className="state-box__icon">
+              <FileText size={24} />
+            </div>
+            <div className="state-box__title">
+              Seleccione los filtros para generar el informe
+            </div>
+            <p className="state-box__desc">
+              {activeTab === 'avance' &&
+              !permissions.isEstudiante &&
+              estudiantes.length === 0
+                ? 'No se encontraron estudiantes registrados para consultar el avance curricular.'
+                : 'Elija la carrera, el plan de estudio y los criterios correspondientes para visualizar el reporte institucional.'}
+            </p>
+          </div>
+        </div>
+      ) : (
+        <article className="report-sheet card" aria-label="Vista previa del informe">
+          {/* Membrete institucional UAA */}
+          <header className="report-letterhead">
+            <div className="report-letterhead__brand">
+              <img
+                src={uaaLogo}
+                alt="Escudo Universidad Autónoma de Asunción"
+                className="report-letterhead__logo"
+              />
+              <div>
+                <div className="report-letterhead__uni">
+                  Universidad Autónoma de Asunción
+                </div>
+                <div className="report-letterhead__dept">
+                  Sistema de Gestión de Malla Curricular · Dirección Académica
+                </div>
+                <h2 className="report-letterhead__title">
+                  {reportTitleMap[activeTab]}
+                </h2>
+              </div>
+            </div>
+
+            <div className="report-letterhead__meta">
+              <div>
+                <span>Fecha de emisión:</span>{' '}
+                <strong>{formatDateTime(currentFechaEmision)}</strong>
+              </div>
+              <div>
+                <span>Emitido por:</span>{' '}
+                <strong>{usuario?.nombre_completo ?? 'Usuario UAA'}</strong> (
+                {usuario?.rol?.nombre ?? 'SIN ROL'})
+              </div>
+            </div>
+          </header>
+
+          {/* Barra de filtros aplicados */}
+          <div className="report-filters-summary">
+            {activeTab !== 'oferta' && (
+              <>
+                <div>
+                  <span>Carrera:</span>{' '}
+                  <strong>
+                    {selectedCarrera
+                      ? `${selectedCarrera.codigo} — ${selectedCarrera.nombre}`
+                      : activeTab === 'malla'
+                        ? informeMalla?.plan_estudio.carrera?.nombre ?? '—'
+                        : informeAvance?.plan_estudio.carrera?.nombre ?? '—'}
+                  </strong>
+                </div>
+                <div>
+                  <span>Plan de Estudio:</span>{' '}
+                  <strong>
+                    {selectedPlan
+                      ? `${selectedPlan.nombre_plan} (${selectedPlan.codigo_resolucion})`
+                      : activeTab === 'malla'
+                        ? informeMalla?.plan_estudio.nombre_plan ?? '—'
+                        : informeAvance?.plan_estudio.nombre_plan ?? '—'}
+                  </strong>
+                </div>
+              </>
+            )}
+
+            {activeTab === 'avance' && (
+              <div>
+                <span>Estudiante:</span>{' '}
+                <strong>
+                  {informeAvance?.estudiante?.nombre_completo ??
+                    selectedStudent?.nombre_completo ??
+                    '—'}
+                </strong>{' '}
+                (CI:{' '}
+                {informeAvance?.estudiante?.ci ?? selectedStudent?.ci ?? '—'})
+              </div>
+            )}
+
+            {activeTab === 'oferta' && (
+              <div>
+                <span>Alcance:</span>{' '}
+                <strong>
+                  Todas las Facultades, Carreras, Planes de Estudio y Catálogo de
+                  Asignaturas UAA
+                </strong>
+              </div>
+            )}
+          </div>
+
+          {/* CONTENIDO TAB 1: MALLA CURRICULAR Y PRERREQUISITOS */}
+          {activeTab === 'malla' && informeMalla && (
+            <div className="report-body">
+              <div className="report-kpi-grid">
+                <div className="report-kpi">
+                  <span>Semestres</span>
+                  <strong>{informeMalla.resumen.total_semestres}</strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Total Materias</span>
+                  <strong>{informeMalla.resumen.total_materias}</strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Obligatorias / Optativas</span>
+                  <strong>
+                    {informeMalla.resumen.total_obligatorias} /{' '}
+                    {informeMalla.resumen.total_optativas}
+                  </strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Créditos del Plan</span>
+                  <strong>
+                    {informeMalla.resumen.creditos_cargados}
+                    {informeMalla.plan_estudio.total_creditos
+                      ? ` / ${informeMalla.plan_estudio.total_creditos}`
+                      : ''}
+                  </strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Correlativas Directas</span>
+                  <strong>{informeMalla.resumen.total_correlativas}</strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Req. Créditos Mín.</span>
+                  <strong>
+                    {informeMalla.resumen.total_requisitos_creditos}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="table-wrap">
+                <table className="data-table report-table">
+                  <thead>
+                    <tr>
+                      <th>Sem.</th>
+                      <th>Código</th>
+                      <th>Asignatura</th>
+                      <th>Tipo</th>
+                      <th>Créditos</th>
+                      <th>Pres. / Práct.</th>
+                      <th>Prerrequisitos Directos</th>
+                      <th>Créd. Mín.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {informeMalla.semestres.flatMap((sem) =>
+                      sem.materias.map((m) => (
+                        <tr
+                          key={`${sem.numero_semestre}-${m.plan_asignatura_id}-${m.codigo}`}
+                        >
+                          <td>
+                            <strong>{sem.numero_semestre}°</strong>
+                          </td>
+                          <td>
+                            <span className="code-chip">{m.codigo}</span>
+                          </td>
+                          <td>
+                            <strong>{m.nombre}</strong>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                m.tipo === 'OPTATIVA'
+                                  ? 'badge--warning'
+                                  : 'badge--neutral'
+                              }`}
+                            >
+                              {m.tipo}
+                            </span>
+                          </td>
+                          <td>{m.creditos}</td>
+                          <td>
+                            {m.horas_teoricas} / {m.horas_practicas}
+                          </td>
+                          <td>
+                            {m.prerrequisitos.length > 0 ? (
+                              <div className="report-prereq-list">
+                                {m.prerrequisitos.map((req, idx) => (
+                                  <span key={idx} className="report-prereq-pill">
+                                    {req}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="report-muted">
+                                Sin correlativas
+                              </span>
+                            )}
+                          </td>
+                          <td>
+                            {m.creditos_minimos !== null ? (
+                              <strong>{m.creditos_minimos} cr.</strong>
+                            ) : (
+                              <span className="report-muted">—</span>
+                            )}
+                          </td>
+                        </tr>
+                      )),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* CONTENIDO TAB 2: AVANCE CURRICULAR DEL ESTUDIANTE */}
+          {activeTab === 'avance' && informeAvance && (
+            <div className="report-body">
+              <div className="report-progress-panel">
+                <div className="report-progress-panel__header">
+                  <span>Progreso general de la carrera</span>
+                  <strong>
+                    {informeAvance.resumen.porcentaje_avance.toFixed(1)}% (
+                    {informeAvance.resumen.creditos_aprobados} de{' '}
+                    {informeAvance.resumen.creditos_totales} créditos)
+                  </strong>
+                </div>
+                <div className="malla-progress-bar">
+                  <div
+                    className="malla-progress-bar__fill"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.max(0, informeAvance.resumen.porcentaje_avance),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="report-kpi-grid">
+                <div className="report-kpi">
+                  <span>Créditos Aprobados</span>
+                  <strong>
+                    {informeAvance.resumen.creditos_aprobados} /{' '}
+                    {informeAvance.resumen.creditos_totales}
+                  </strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Créditos Pendientes</span>
+                  <strong>{informeAvance.resumen.creditos_pendientes}</strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Aprobadas / Total</span>
+                  <strong>
+                    {informeAvance.resumen.materias_aprobadas} /{' '}
+                    {informeAvance.resumen.materias_totales}
+                  </strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Habilitadas</span>
+                  <strong>{informeAvance.resumen.materias_habilitadas}</strong>
+                </div>
+                <div className="report-kpi">
+                  <span>En Curso</span>
+                  <strong>{informeAvance.resumen.materias_en_curso}</strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Bloqueadas</span>
+                  <strong>{informeAvance.resumen.materias_bloqueadas}</strong>
+                </div>
+                {informeAvance.resumen.promedio_general !== null && (
+                  <div className="report-kpi">
+                    <span>Promedio General</span>
+                    <strong>
+                      {informeAvance.resumen.promedio_general.toFixed(2)}
+                    </strong>
+                  </div>
+                )}
+              </div>
+
+              <div className="table-wrap">
+                <table className="data-table report-table">
+                  <thead>
+                    <tr>
+                      <th>Sem.</th>
+                      <th>Código</th>
+                      <th>Asignatura</th>
+                      <th>Créditos</th>
+                      <th>Estado</th>
+                      <th>Período</th>
+                      <th>Nota</th>
+                      <th>Observaciones / Bloqueo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {informeAvance.detalle.map((item) => (
+                      <tr key={`${item.plan_asignatura_id}-${item.codigo}`}>
+                        <td>
+                          <strong>{item.numero_semestre}°</strong>
+                        </td>
+                        <td>
+                          <span className="code-chip">{item.codigo}</span>
+                        </td>
+                        <td>
+                          <strong>{item.nombre}</strong>
+                        </td>
+                        <td>{item.creditos}</td>
+                        <td>
+                          <span
+                            className={`malla-badge ${ESTADO_BADGE_CLASS[item.estado]}`}
+                          >
+                            {ESTADO_LABELS[item.estado]}
+                          </span>
+                        </td>
+                        <td>{item.periodo ?? '—'}</td>
+                        <td>
+                          {item.nota !== null ? (
+                            <strong>{item.nota}</strong>
+                          ) : (
+                            <span className="report-muted">—</span>
+                          )}
+                        </td>
+                        <td>
+                          {item.motivos_bloqueo.length > 0 ? (
+                            <span className="report-block-text">
+                              {item.motivos_bloqueo.join('; ')}
+                            </span>
+                          ) : (
+                            <span className="report-muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* CONTENIDO TAB 3: RESUMEN DE OFERTA ACADÉMICA UAA */}
+          {activeTab === 'oferta' && informeOferta && (
+            <div className="report-body">
+              <div className="report-kpi-grid">
+                <div className="report-kpi">
+                  <span>Facultades (Activas / Total)</span>
+                  <strong>
+                    {informeOferta.resumen.facultades_activas} /{' '}
+                    {informeOferta.resumen.total_facultades}
+                  </strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Carreras (Activas / Total)</span>
+                  <strong>
+                    {informeOferta.resumen.carreras_activas} /{' '}
+                    {informeOferta.resumen.total_carreras}
+                  </strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Planes (Vigentes / Total)</span>
+                  <strong>
+                    {informeOferta.resumen.planes_vigentes} /{' '}
+                    {informeOferta.resumen.total_planes}
+                  </strong>
+                </div>
+                <div className="report-kpi">
+                  <span>Asignaturas en Catálogo</span>
+                  <strong>
+                    {informeOferta.resumen.asignaturas_activas} /{' '}
+                    {informeOferta.resumen.total_asignaturas_catalogo}
+                  </strong>
+                </div>
+              </div>
+
+              <div className="table-wrap">
+                <table className="data-table report-table">
+                  <thead>
+                    <tr>
+                      <th>Código</th>
+                      <th>Facultad</th>
+                      <th>Estado</th>
+                      <th>Carreras Activas / Total</th>
+                      <th>Planes Vigentes / Total</th>
+                      <th>Materias en Planes</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {informeOferta.facultades.map((fac) => (
+                      <tr key={fac.id}>
+                        <td>
+                          <span className="code-chip">{fac.codigo}</span>
+                        </td>
+                        <td>
+                          <strong>{fac.nombre}</strong>
+                          {fac.carreras.length > 0 && (
+                            <div className="report-sublist">
+                              {fac.carreras.map((c) => (
+                                <span
+                                  key={c.id}
+                                  className="report-sublist__item"
+                                >
+                                  {c.codigo}: {c.nombre} ({c.duracion_semestres}{' '}
+                                  sem.)
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className={`badge ${
+                              fac.activo ? 'badge--success' : 'badge--neutral'
+                            }`}
+                          >
+                            {fac.activo ? 'Activa' : 'Inactiva'}
+                          </span>
+                        </td>
+                        <td>
+                          <strong>{fac.carreras_activas}</strong> /{' '}
+                          {fac.total_carreras}
+                        </td>
+                        <td>
+                          <strong>{fac.planes_vigentes}</strong> /{' '}
+                          {fac.total_planes}
+                        </td>
+                        <td>{fac.total_asignaturas_plan}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          <footer className="report-footer">
+            <span>
+              Documento generado por el Software de Gestión de Malla Curricular
+              — Universidad Autónoma de Asunción (UAA)
+            </span>
+            <span>Uso académico e institucional</span>
+          </footer>
+        </article>
+      )}
+    </div>
+  );
+}

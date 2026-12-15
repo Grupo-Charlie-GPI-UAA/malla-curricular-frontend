@@ -4,12 +4,14 @@ import {
   ArrowRight,
   BookMarked,
   Building2,
+  FileBarChart2,
   FileSpreadsheet,
   Gauge,
   GitMerge,
   GraduationCap,
   History,
   LayoutGrid,
+  Network,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -327,6 +329,47 @@ export function DashboardPage() {
               <span className="module-link__left">
                 <History size={16} />
                 <span>Historial Académico</span>
+              </span>
+              <ArrowRight size={15} className="module-link__arrow" />
+            </Link>
+          </div>
+        </article>
+
+        <article className="module-card">
+          <div className="module-card__header">
+            <div className="module-card__tag">Módulo 6</div>
+            <h2 className="module-card__title">Malla Dinámica</h2>
+          </div>
+          <p className="module-card__desc">
+            Visualización interactiva por semestre, cadena de prerrequisitos y
+            simulador de materias habilitadas.
+          </p>
+          <div className="module-card__links">
+            <Link to="/malla-dinamica" className="module-link">
+              <span className="module-link__left">
+                <Network size={16} />
+                <span>Malla Curricular Dinámica</span>
+              </span>
+              <ArrowRight size={15} className="module-link__arrow" />
+            </Link>
+          </div>
+        </article>
+
+        <article className="module-card">
+          <div className="module-card__header">
+            <div className="module-card__tag">Módulo 7</div>
+            <h2 className="module-card__title">Informes Académicos</h2>
+          </div>
+          <p className="module-card__desc">
+            {permissions.canSeeResumenOferta
+              ? 'Reportes oficiales de malla, avance estudiantil y oferta académica UAA en PDF y CSV.'
+              : 'Reportes oficiales de malla curricular y avance académico en PDF y CSV.'}
+          </p>
+          <div className="module-card__links">
+            <Link to="/informes" className="module-link">
+              <span className="module-link__left">
+                <FileBarChart2 size={16} />
+                <span>Generador de Informes</span>
               </span>
               <ArrowRight size={15} className="module-link__arrow" />
             </Link>

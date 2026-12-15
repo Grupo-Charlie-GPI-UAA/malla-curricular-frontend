@@ -225,4 +225,232 @@ export interface HistorialEstudiante {
   asignaturas: AsignaturaHistorial[];
 }
 
+// ==========================================
+// MÓDULO 6: MALLA CURRICULAR DINÁMICA
+// ==========================================
 
+export type EstadoMateriaMalla =
+  | 'APROBADO'
+  | 'CONVALIDADO'
+  | 'EN_CURSO'
+  | 'HABILITADA'
+  | 'REPROBADO'
+  | 'BLOQUEADA';
+
+export interface MallaPrerrequisitoRef {
+  plan_asignatura_id: number;
+  asignatura_id: number | null;
+  codigo: string;
+  nombre: string;
+  numero_semestre?: number;
+  cumplido?: boolean;
+}
+
+export interface MallaHistorialResumen {
+  id?: number;
+  periodo: string | null;
+  nota: number | null;
+  estado: string;
+  intento?: number | null;
+}
+
+export interface MallaMateriaNodo {
+  plan_asignatura_id: number;
+  asignatura_id: number | null;
+  codigo: string;
+  nombre: string;
+  creditos: number;
+  horas_teoricas?: number;
+  horas_practicas?: number;
+  numero_semestre: number;
+  orden: number;
+  tipo: TipoPlanAsignatura;
+  es_slot_optativa?: boolean;
+  estado: EstadoMateriaMalla;
+  creditos_minimos_requeridos: number | null;
+  cumple_creditos_minimos?: boolean;
+  prerrequisitos: MallaPrerrequisitoRef[];
+  desbloquea: MallaPrerrequisitoRef[];
+  motivos_bloqueo: string[];
+  historial: MallaHistorialResumen | null;
+}
+
+export interface MallaSemestreColumna {
+  numero_semestre: number;
+  total_creditos: number;
+  materias: MallaMateriaNodo[];
+}
+
+export interface MallaResumenKpis {
+  creditos_aprobados: number;
+  creditos_totales: number;
+  porcentaje_avance: number;
+  materias_totales: number;
+  materias_aprobadas: number;
+  materias_convalidadas: number;
+  materias_en_curso: number;
+  materias_habilitadas: number;
+  materias_reprobadas: number;
+  materias_bloqueadas: number;
+}
+
+export interface MallaEstudianteResumen {
+  id: number;
+  nombre_completo: string;
+  ci: string;
+  email: string;
+}
+
+export interface MallaPlanResumen {
+  id: number;
+  nombre_plan: string;
+  codigo_resolucion: string;
+  anio_vigencia: number;
+  total_creditos: number;
+  vigente?: boolean;
+  carrera?: {
+    id: number;
+    codigo: string;
+    nombre: string;
+    titulo_otorgado?: string;
+    duracion_semestres?: number;
+    facultad?: {
+      id: number;
+      codigo: string;
+      nombre: string;
+    };
+  };
+}
+
+export interface MallaDinamicaResponse {
+  plan_estudio: MallaPlanResumen;
+  estudiante: MallaEstudianteResumen | null;
+  es_simulacion?: boolean;
+  resumen: MallaResumenKpis;
+  semestres: MallaSemestreColumna[];
+}
+
+export interface SimularMallaPayload {
+  plan_estudio_id: number;
+  asignaturas_aprobadas_ids: number[];
+}
+
+export interface SimularMallaResponse extends MallaDinamicaResponse {
+  asignaturas_simuladas_ids?: number[];
+}
+
+// ==========================================
+// MÓDULO 7: INFORMES ACADÉMICOS
+// ==========================================
+
+export interface InformeMallaMateria {
+  plan_asignatura_id: number;
+  asignatura_id: number | null;
+  numero_semestre: number;
+  orden: number;
+  codigo: string;
+  nombre: string;
+  tipo: TipoPlanAsignatura;
+  creditos: number;
+  horas_teoricas: number;
+  horas_practicas: number;
+  prerrequisitos: string[];
+  creditos_minimos: number | null;
+}
+
+export interface InformeMallaSemestre {
+  numero_semestre: number;
+  total_materias: number;
+  total_creditos: number;
+  materias: InformeMallaMateria[];
+}
+
+export interface InformeMallaResponse {
+  fecha_emision: string;
+  plan_estudio: MallaPlanResumen;
+  resumen: {
+    total_semestres: number;
+    total_materias: number;
+    total_obligatorias: number;
+    total_optativas: number;
+    creditos_cargados: number;
+    total_correlativas: number;
+    total_requisitos_creditos: number;
+  };
+  semestres: InformeMallaSemestre[];
+}
+
+export interface InformeAvanceMateria {
+  plan_asignatura_id: number;
+  asignatura_id: number | null;
+  numero_semestre: number;
+  codigo: string;
+  nombre: string;
+  tipo: TipoPlanAsignatura;
+  creditos: number;
+  estado: EstadoMateriaMalla;
+  periodo: string | null;
+  nota: number | null;
+  intento: number | null;
+  motivos_bloqueo: string[];
+}
+
+export interface InformeAvanceEstudianteResponse {
+  fecha_emision: string;
+  estudiante: MallaEstudianteResumen | null;
+  plan_estudio: MallaPlanResumen;
+  resumen: {
+    creditos_aprobados: number;
+    creditos_totales: number;
+    creditos_pendientes: number;
+    porcentaje_avance: number;
+    promedio_general: number | null;
+    materias_totales: number;
+    materias_aprobadas: number;
+    materias_convalidadas: number;
+    materias_en_curso: number;
+    materias_habilitadas: number;
+    materias_reprobadas: number;
+    materias_bloqueadas: number;
+  };
+  detalle: InformeAvanceMateria[];
+}
+
+export interface InformeOfertaCarrera {
+  id: number;
+  codigo: string;
+  nombre: string;
+  titulo_otorgado: string;
+  duracion_semestres: number;
+  activo: boolean;
+  total_planes: number;
+  planes_vigentes: number;
+}
+
+export interface InformeOfertaFacultad {
+  id: number;
+  codigo: string;
+  nombre: string;
+  activo: boolean;
+  total_carreras: number;
+  carreras_activas: number;
+  total_planes: number;
+  planes_vigentes: number;
+  total_asignaturas_plan: number;
+  carreras: InformeOfertaCarrera[];
+}
+
+export interface InformeResumenOfertaResponse {
+  fecha_emision: string;
+  resumen: {
+    total_facultades: number;
+    facultades_activas: number;
+    total_carreras: number;
+    carreras_activas: number;
+    total_planes: number;
+    planes_vigentes: number;
+    total_asignaturas_catalogo: number;
+    asignaturas_activas: number;
+  };
+  facultades: InformeOfertaFacultad[];
+}
