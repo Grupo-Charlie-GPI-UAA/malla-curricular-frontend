@@ -38,6 +38,8 @@ export interface Usuario {
   created_at: string;
   rol_id: number;
   rol?: Rol;
+  plan_estudio_id?: number | null;
+  plan_estudio?: PlanEstudio | null;
 }
 
 export interface CreateUsuarioPayload {
@@ -47,6 +49,7 @@ export interface CreateUsuarioPayload {
   password: string;
   activo?: boolean;
   rol_id: number;
+  plan_estudio_id?: number | null;
 }
 
 export type UpdateUsuarioPayload = Partial<CreateUsuarioPayload>;
@@ -56,6 +59,7 @@ export interface Facultad {
   codigo: string;
   nombre: string;
   activo: boolean;
+  alumnos_cursando?: number;
 }
 
 export interface CreateFacultadPayload {
@@ -118,6 +122,7 @@ export interface Asignatura {
   horas_teoricas: number;
   horas_practicas: number;
   activo: boolean;
+  alumnos_cursando?: number;
 }
 
 export interface CreateAsignaturaPayload {
@@ -315,6 +320,8 @@ export interface MallaEstudianteResumen {
   nombre_completo: string;
   ci: string;
   email: string;
+  plan_estudio_id?: number | null;
+  plan_estudio?: PlanEstudio | null;
 }
 
 export interface MallaPlanResumen {
@@ -372,6 +379,7 @@ export interface InformeMallaMateria {
   horas_practicas: number;
   prerrequisitos: string[];
   creditos_minimos: number | null;
+  alumnos_cursando?: number;
 }
 
 export interface InformeMallaSemestre {
@@ -392,6 +400,7 @@ export interface InformeMallaResponse {
     creditos_cargados: number;
     total_correlativas: number;
     total_requisitos_creditos: number;
+    alumnos_cursando?: number;
   };
   semestres: InformeMallaSemestre[];
 }
@@ -453,6 +462,7 @@ export interface InformeOfertaFacultad {
   total_planes: number;
   planes_vigentes: number;
   total_asignaturas_plan: number;
+  alumnos_cursando?: number;
   carreras: InformeOfertaCarrera[];
 }
 
@@ -467,6 +477,7 @@ export interface InformeResumenOfertaResponse {
     planes_vigentes: number;
     total_asignaturas_catalogo: number;
     asignaturas_activas: number;
+    alumnos_cursando?: number;
   };
   facultades: InformeOfertaFacultad[];
 }

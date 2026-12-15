@@ -250,29 +250,42 @@ export function FacultadesPage() {
                 <tr>
                   <th>Código</th>
                   <th>Nombre de la Facultad</th>
+                  <th>Cursando</th>
                   <th>Estado</th>
                   <th style={{ width: 220, textAlign: 'right' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((fac) => (
-                  <tr key={fac.id}>
-                    <td>
-                      <span className="code-chip">{fac.codigo}</span>
-                    </td>
-                    <td>
-                      <strong>{fac.nombre}</strong>
-                    </td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          fac.activo ? 'badge--success' : 'badge--danger'
-                        }`}
-                      >
-                        {fac.activo ? 'Activa' : 'Inactiva'}
-                      </span>
-                    </td>
-                    <td style={{ textAlign: 'right' }}>
+                {filtered.map((fac) => {
+                  const cursando = fac.alumnos_cursando ?? 0;
+                  return (
+                    <tr key={fac.id}>
+                      <td>
+                        <span className="code-chip">{fac.codigo}</span>
+                      </td>
+                      <td>
+                        <strong>{fac.nombre}</strong>
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            cursando > 0 ? 'badge--info' : 'badge--neutral'
+                          }`}
+                          title={`${cursando} alumno(s) cursando actualmente en esta facultad`}
+                        >
+                          {cursando}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            fac.activo ? 'badge--success' : 'badge--danger'
+                          }`}
+                        >
+                          {fac.activo ? 'Activa' : 'Inactiva'}
+                        </span>
+                      </td>
+                      <td style={{ textAlign: 'right' }}>
                       <div className="table-actions">
                         <Link
                           to={`/carreras?facultadId=${fac.id}`}
@@ -307,7 +320,8 @@ export function FacultadesPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

@@ -16,11 +16,23 @@ import {
   type HistorialAcademico,
 } from '../../services/endpoints';
 import type { Carrera, PlanAsignatura, PlanEstudio } from '../../types/models';
+import {
+  buildPeriodoString,
+  CICLOS_ACADEMICOS,
+  computeEstadoFromNota,
+  formatPeriodoDisplay,
+  getAnioOptions,
+  getDefaultPeriodoParts,
+  isValidPeriodo,
+  parsePeriodo,
+  type CicloAcademico,
+} from '../../utils/periodo';
 
 export interface EstudianteBasico {
   id: number;
   nombre_completo: string;
   ci: string;
+  plan_estudio_id?: number | null;
 }
 
 interface CargaRapidaSemestreProps {
@@ -34,7 +46,8 @@ interface CargaRapidaSemestreProps {
 interface RowDraft {
   estado: EstadoHistorial;
   nota: string;
-  periodo: string;
+  anio: number;
+  ciclo: CicloAcademico;
   dirty: boolean;
 }
 
@@ -65,13 +78,10 @@ const ESTADO_BADGE_CLASS: Record<EstadoHistorial, string> = {
   REPROBADO: 'malla-badge--reprobado',
 };
 
-function getDefaultPeriodo(): string {
-  const now = new Date();
-  const sem = now.getMonth() < 6 ? 1 : 2;
-  return `${now.getFullYear()}-${sem}`;
-}
-
-function formatPlanLabel(plan: PlanEstudio, carrerasMap: Map<number, Carrera>): string {
+function formatPlanLabel(
+  plan: PlanEstudio,
+  carrerasMap: Map<number, Carrera>,
+): string {
   const carreraNombre =
     plan.carrera?.nombre ?? carrerasMap.get(plan.carrera_id)?.nombre;
   return carreraNombre
@@ -92,15 +102,22 @@ export function CargaRapidaSemestre({
   onRefreshHistorial,
 }: CargaRapidaSemestreProps) {
   const toast = useToast();
+  const initialDefaultPeriodo = useMemo(() => getDefaultPeriodoParts(), []);
 
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(
     null,
   );
+  // null = derivar automáticamente desde el estudiante (si tiene plan_estudio_id) o primer valor
   const [selectedCarreraId, setSelectedCarreraId] = useState<string | null>(
     null,
   );
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
-  const [defaultPeriodo, setDefaultPeriodo] = useState<string>(getDefaultPeriodo);
+  const [defaultAnio, setDefaultAnio] = useState<number>(
+    initialDefaultPeriodo.anio,
+  );
+  const [defaultCiclo, setDefaultCiclo] = useState<CicloAcademico>(
+    initialDefaultPeriodo.ciclo,
+  );
 
   const [planItemsLoaded, setPlanItemsLoaded] =
     useState<PlanItemsLoaded | null>(null);
@@ -121,11 +138,31 @@ export function CargaRapidaSemestre({
     return map;
   }, [carreras]);
 
+  const planesById = useMemo(() => {
+    const map = new Map<number, PlanEstudio>();
+    planes.forEach((p) => map.set(p.id, p));
+    return map;
+  }, [planes]);
+
   const effectiveStudentId =
     selectedStudentId ?? (estudiantes[0] ? String(estudiantes[0].id) : '');
 
-  const effectiveCarreraId =
-    selectedCarreraId ?? (carreras[0] ? String(carreras[0].id) : '');
+  const currentStudent = useMemo(
+    () => estudiantes.find((e) => String(e.id) === effectiveStudentId) ?? null,
+    [estudiantes, effectiveStudentId],
+  );
+
+  // Plan asignado del estudiante seleccionado (para autoselección de Carrera y Plan)
+  const studentAssignedPlan = useMemo(() => {
+    if (!currentStudent?.plan_estudio_id) return null;
+    return planesById.get(currentStudent.plan_estudio_id) ?? null;
+  }, [currentStudent, planesById]);
+
+  const effectiveCarreraId = useMemo(() => {
+    if (selectedCarreraId !== null) return selectedCarreraId;
+    if (studentAssignedPlan) return String(studentAssignedPlan.carrera_id);
+    return carreras[0] ? String(carreras[0].id) : '';
+  }, [carreras, selectedCarreraId, studentAssignedPlan]);
 
   const planesDeCarrera = useMemo(() => {
     if (!effectiveCarreraId) return planes;
@@ -134,15 +171,21 @@ export function CargaRapidaSemestre({
 
   const effectivePlanId = useMemo(() => {
     if (
-      selectedPlanId &&
+      selectedPlanId !== null &&
       planesDeCarrera.some((p) => String(p.id) === selectedPlanId)
     ) {
       return selectedPlanId;
     }
+    if (
+      studentAssignedPlan &&
+      planesDeCarrera.some((p) => p.id === studentAssignedPlan.id)
+    ) {
+      return String(studentAssignedPlan.id);
+    }
     const vigente =
       planesDeCarrera.find((p) => p.vigente) ?? planesDeCarrera[0];
     return vigente ? String(vigente.id) : '';
-  }, [planesDeCarrera, selectedPlanId]);
+  }, [planesDeCarrera, selectedPlanId, studentAssignedPlan]);
 
   // Cargar materias del plan con planAsignaturasService.getByPlan
   useEffect(() => {
@@ -182,7 +225,7 @@ export function CargaRapidaSemestre({
     return registros.filter((r) => r.usuario_id === uid);
   }, [registros, effectiveStudentId]);
 
-  // Índice rápido por asignatura_id -> último registro (priorizando aprobado/convalidado o más reciente)
+  // Índice rápido por asignatura_id -> último registro (priorizando aprobado/convalidado)
   const latestByAsignatura = useMemo(() => {
     const map = new Map<number, HistorialAcademico>();
     for (const reg of studentRegistros) {
@@ -235,12 +278,19 @@ export function CargaRapidaSemestre({
     const existing = item.asignatura_id
       ? latestByAsignatura.get(item.asignatura_id)
       : undefined;
+    const parsed = existing
+      ? parsePeriodo(existing.periodo)
+      : { anio: defaultAnio, ciclo: defaultCiclo };
     return {
       estado: existing?.estado ?? 'APROBADO',
-      nota: existing?.nota !== null && existing?.nota !== undefined
-        ? String(existing.nota)
-        : '',
-      periodo: existing?.periodo ?? defaultPeriodo,
+      nota:
+        existing?.estado === 'EN_CURSO'
+          ? ''
+          : existing?.nota !== null && existing?.nota !== undefined
+            ? String(existing.nota)
+            : '',
+      anio: parsed.anio,
+      ciclo: parsed.ciclo,
       dirty: false,
     };
   };
@@ -251,11 +301,25 @@ export function CargaRapidaSemestre({
   ) => {
     const key = getRowKey(item.id);
     const current = getRowDraft(item);
+    let nextEstado = patch.estado ?? current.estado;
+    let nextNota = patch.nota !== undefined ? patch.nota : current.nota;
+
+    // Regla automática Nota <-> Estado
+    if (patch.estado !== undefined) {
+      if (patch.estado === 'EN_CURSO') {
+        nextNota = '';
+      }
+    } else if (patch.nota !== undefined) {
+      nextEstado = computeEstadoFromNota(patch.nota, current.estado);
+    }
+
     setDrafts((prev) => ({
       ...prev,
       [key]: {
         ...current,
         ...patch,
+        estado: nextEstado,
+        nota: nextNota,
         dirty: true,
       },
     }));
@@ -281,17 +345,20 @@ export function CargaRapidaSemestre({
     skipRefresh = false,
   ): Promise<{ ok: boolean; error?: string }> => {
     if (!effectiveStudentId || !effectivePlanId || !item.asignatura_id) {
-      return { ok: false, error: 'Falta estudiante, plan o asignatura válida.' };
+      return {
+        ok: false,
+        error: 'Falta estudiante, plan o asignatura válida.',
+      };
     }
 
     const draft = getRowDraft(item);
-    const periodo = draft.periodo.trim();
-    const notaStr = draft.nota.trim();
+    const periodo = buildPeriodoString(draft.anio, draft.ciclo);
+    const notaStr = draft.estado === 'EN_CURSO' ? '' : draft.nota.trim();
 
-    if (!/^\d{4}-[12]$/.test(periodo)) {
+    if (!isValidPeriodo(periodo)) {
       return {
         ok: false,
-        error: 'El período debe tener el formato AAAA-1 o AAAA-2 (ej. 2026-1).',
+        error: 'El período seleccionado no es válido (ej. 2026/Otoño).',
       };
     }
 
@@ -400,7 +467,8 @@ export function CargaRapidaSemestre({
           guardadas += 1;
         } else {
           rechazadas.push({
-            materia: `${item.asignatura?.codigo ?? ''} ${item.asignatura?.nombre ?? ''}`.trim(),
+            materia:
+              `${item.asignatura?.codigo ?? ''} ${item.asignatura?.nombre ?? ''}`.trim(),
             motivo: res.error ?? 'Error al guardar.',
           });
         }
@@ -427,10 +495,15 @@ export function CargaRapidaSemestre({
     setCollapsedSemestres((prev) => ({ ...prev, [sem]: !prev[sem] }));
   };
 
+  const anioOptions = useMemo(() => getAnioOptions(defaultAnio), [defaultAnio]);
+
   return (
     <div className="quick-load-wrap">
       {/* Panel superior de selección */}
-      <section className="card selector-panel" aria-label="Filtros de carga rápida">
+      <section
+        className="card selector-panel"
+        aria-label="Filtros de carga rápida"
+      >
         <div className="form-group">
           <label htmlFor="qr-estudiante" className="form-label">
             Estudiante <span className="form-label__req">*</span>
@@ -440,7 +513,11 @@ export function CargaRapidaSemestre({
             className="form-control"
             value={effectiveStudentId}
             onChange={(e) => {
-              setSelectedStudentId(e.target.value);
+              const nextEstId = e.target.value;
+              setSelectedStudentId(nextEstId);
+              // Resetear Carrera/Plan a null para autoseleccionar el plan asignado del nuevo estudiante
+              setSelectedCarreraId(null);
+              setSelectedPlanId(null);
               setDrafts({});
               setRowStatus({});
               setBatchSummary(null);
@@ -457,6 +534,12 @@ export function CargaRapidaSemestre({
               ))
             )}
           </select>
+          {studentAssignedPlan && (
+            <span className="form-hint">
+              Plan asignado detectado automáticamente:{' '}
+              <strong>{formatPlanLabel(studentAssignedPlan, carrerasMap)}</strong>
+            </span>
+          )}
         </div>
 
         <div className="form-group">
@@ -518,20 +601,40 @@ export function CargaRapidaSemestre({
         </div>
 
         <div className="form-group">
-          <label htmlFor="qr-periodo" className="form-label">
-            Período por defecto
-          </label>
-          <input
-            id="qr-periodo"
-            type="text"
-            className="form-control"
-            placeholder="2026-1"
-            value={defaultPeriodo}
-            onChange={(e) => setDefaultPeriodo(e.target.value)}
-            pattern="\d{4}-[12]"
-            title="Formato AAAA-1 o AAAA-2 (ej.: 2026-1)"
-          />
-          <span className="form-hint">Formato AAAA-1 o AAAA-2</span>
+          <span className="form-label">Período por defecto</span>
+          <div className="periodo-picker">
+            <select
+              id="qr-periodo-anio"
+              className="form-control"
+              value={String(defaultAnio)}
+              onChange={(e) => setDefaultAnio(Number(e.target.value))}
+              aria-label="Año por defecto"
+            >
+              {anioOptions.map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}
+                </option>
+              ))}
+            </select>
+            <select
+              id="qr-periodo-ciclo"
+              className="form-control"
+              value={defaultCiclo}
+              onChange={(e) =>
+                setDefaultCiclo(e.target.value as CicloAcademico)
+              }
+              aria-label="Ciclo por defecto"
+            >
+              {CICLOS_ACADEMICOS.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+          <span className="form-hint">
+            Genera: <code>{buildPeriodoString(defaultAnio, defaultCiclo)}</code>
+          </span>
         </div>
       </section>
 
@@ -681,10 +784,10 @@ export function CargaRapidaSemestre({
                           <th>Asignatura</th>
                           <th>Créd.</th>
                           <th>Registrado</th>
-                          <th style={{ minWidth: 145 }}>Estado</th>
-                          <th style={{ width: 95 }}>Nota (0-5)</th>
-                          <th style={{ width: 115 }}>Período</th>
-                          <th style={{ width: 110, textAlign: 'right' }}>
+                          <th style={{ minWidth: 140 }}>Estado</th>
+                          <th style={{ width: 92 }}>Nota (0-5)</th>
+                          <th style={{ minWidth: 185 }}>Período (Año / Ciclo)</th>
+                          <th style={{ width: 105, textAlign: 'right' }}>
                             Acción
                           </th>
                         </tr>
@@ -716,6 +819,8 @@ export function CargaRapidaSemestre({
                           const draft = getRowDraft(item);
                           const feedback = rowStatus[key];
                           const isSavingThis = savingRowKey === key;
+                          const rowAnioOptions = getAnioOptions(draft.anio);
+                          const notaDisabled = draft.estado === 'EN_CURSO';
 
                           return (
                             <tr
@@ -753,7 +858,7 @@ export function CargaRapidaSemestre({
                                       {ESTADO_LABELS[existing.estado]}
                                     </span>
                                     <span className="report-muted">
-                                      {existing.periodo}
+                                      {formatPeriodoDisplay(existing.periodo)}
                                       {existing.nota !== null
                                         ? ` · Nota ${existing.nota}`
                                         : ''}
@@ -790,8 +895,9 @@ export function CargaRapidaSemestre({
                                   min="0"
                                   max="5"
                                   step="0.01"
-                                  placeholder="—"
+                                  placeholder={notaDisabled ? 'N/A' : '—'}
                                   value={draft.nota}
+                                  disabled={notaDisabled}
                                   onChange={(e) =>
                                     updateRowDraft(item, {
                                       nota: e.target.value,
@@ -801,18 +907,40 @@ export function CargaRapidaSemestre({
                                 />
                               </td>
                               <td>
-                                <input
-                                  type="text"
-                                  className="form-control quick-input"
-                                  placeholder="2026-1"
-                                  value={draft.periodo}
-                                  onChange={(e) =>
-                                    updateRowDraft(item, {
-                                      periodo: e.target.value,
-                                    })
-                                  }
-                                  aria-label={`Período para ${asig.nombre}`}
-                                />
+                                <div className="periodo-picker periodo-picker--compact">
+                                  <select
+                                    className="form-control quick-input"
+                                    value={String(draft.anio)}
+                                    onChange={(e) =>
+                                      updateRowDraft(item, {
+                                        anio: Number(e.target.value),
+                                      })
+                                    }
+                                    aria-label={`Año para ${asig.nombre}`}
+                                  >
+                                    {rowAnioOptions.map((y) => (
+                                      <option key={y} value={String(y)}>
+                                        {y}
+                                      </option>
+                                    ))}
+                                  </select>
+                                  <select
+                                    className="form-control quick-input"
+                                    value={draft.ciclo}
+                                    onChange={(e) =>
+                                      updateRowDraft(item, {
+                                        ciclo: e.target.value as CicloAcademico,
+                                      })
+                                    }
+                                    aria-label={`Ciclo para ${asig.nombre}`}
+                                  >
+                                    {CICLOS_ACADEMICOS.map((c) => (
+                                      <option key={c} value={c}>
+                                        {c}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
                               </td>
                               <td style={{ textAlign: 'right' }}>
                                 <button

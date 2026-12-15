@@ -291,6 +291,7 @@ export function AsignaturasPage() {
                   <th>Créd. Presenciales</th>
                   <th>Créd. Práctica</th>
                   <th>Total Créditos</th>
+                  <th>Cursando</th>
                   <th>Estado</th>
                   {canWriteAcademic && (
                     <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
@@ -298,31 +299,43 @@ export function AsignaturasPage() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((a) => (
-                  <tr key={a.id}>
-                    <td>
-                      <span className="code-chip">{a.codigo}</span>
-                    </td>
-                    <td>
-                      <strong>{a.nombre}</strong>
-                    </td>
-                    <td>{a.horas_teoricas}</td>
-                    <td>{a.horas_practicas}</td>
-                    <td>
-                      <span className="badge badge--primary">
-                        {a.creditos}
-                      </span>
-                    </td>
-                    <td>
-                      <span
-                        className={`badge ${
-                          a.activo ? 'badge--success' : 'badge--danger'
-                        }`}
-                      >
-                        {a.activo ? 'Activa' : 'Inactiva'}
-                      </span>
-                    </td>
-                    {canWriteAcademic && (
+                {filtered.map((a) => {
+                  const cursando = a.alumnos_cursando ?? 0;
+                  return (
+                    <tr key={a.id}>
+                      <td>
+                        <span className="code-chip">{a.codigo}</span>
+                      </td>
+                      <td>
+                        <strong>{a.nombre}</strong>
+                      </td>
+                      <td>{a.horas_teoricas}</td>
+                      <td>{a.horas_practicas}</td>
+                      <td>
+                        <span className="badge badge--primary">
+                          {a.creditos}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            cursando > 0 ? 'badge--info' : 'badge--neutral'
+                          }`}
+                          title={`${cursando} alumno(s) cursando actualmente esta asignatura`}
+                        >
+                          {cursando}
+                        </span>
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            a.activo ? 'badge--success' : 'badge--danger'
+                          }`}
+                        >
+                          {a.activo ? 'Activa' : 'Inactiva'}
+                        </span>
+                      </td>
+                      {canWriteAcademic && (
                       <td style={{ textAlign: 'right' }}>
                         <div className="table-actions">
                           <button
@@ -347,7 +360,8 @@ export function AsignaturasPage() {
                       </td>
                     )}
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

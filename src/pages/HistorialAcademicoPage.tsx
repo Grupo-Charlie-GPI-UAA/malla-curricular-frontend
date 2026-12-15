@@ -20,6 +20,7 @@ import {
   asignaturasService,
   carrerasService,
   historialAcademicoService,
+  informesService,
   planesEstudioService,
   usuariosService,
   type EstadoHistorial,
@@ -31,6 +32,17 @@ import {
   normalizeRoleName,
   ROLES,
 } from '../utils/permissions';
+import {
+  buildPeriodoString,
+  CICLOS_ACADEMICOS,
+  computeEstadoFromNota,
+  formatPeriodoDisplay,
+  getAnioOptions,
+  getDefaultPeriodoParts,
+  isValidPeriodo,
+  parsePeriodo,
+  type CicloAcademico,
+} from '../utils/periodo';
 
 interface HistorialEstudiante {
   id: number;
@@ -44,21 +56,26 @@ interface FormularioHistorial {
   usuario_id: string;
   asignatura_id: string;
   plan_estudio_id: string;
-  periodo: string;
+  periodoAnio: number;
+  periodoCiclo: CicloAcademico;
   nota: string;
   estado: EstadoHistorial;
   intento: string;
 }
 
-const formularioInicial: FormularioHistorial = {
-  usuario_id: '',
-  asignatura_id: '',
-  plan_estudio_id: '',
-  periodo: '',
-  nota: '',
-  estado: 'EN_CURSO',
-  intento: '1',
-};
+function crearFormularioInicial(): FormularioHistorial {
+  const { anio, ciclo } = getDefaultPeriodoParts();
+  return {
+    usuario_id: '',
+    asignatura_id: '',
+    plan_estudio_id: '',
+    periodoAnio: anio,
+    periodoCiclo: ciclo,
+    nota: '',
+    estado: 'EN_CURSO',
+    intento: '1',
+  };
+}
 
 const estados: EstadoHistorial[] = [
   'APROBADO',
@@ -120,11 +137,7 @@ function obtenerMensajeError(error: unknown): string {
 }
 
 function formatearPeriodo(periodo: string): string {
-  const [anio, semestre] = periodo.split('-');
-
-  if (!anio || !semestre) return periodo;
-
-  return `${anio} - ${semestre}° semestre`;
+  return formatPeriodoDisplay(periodo);
 }
 
 export function HistorialAcademicoPage() {
@@ -137,6 +150,9 @@ export function HistorialAcademicoPage() {
   );
 
   const [registros, setRegistros] = useState<HistorialAcademico[]>([]);
+  const [estudiantesCatalogo, setEstudiantesCatalogo] = useState<
+    Awaited<ReturnType<typeof informesService.getEstudiantes>>
+  >([]);
   const [usuarios, setUsuarios] = useState<
     Awaited<ReturnType<typeof usuariosService.getAll>>
   >([]);
@@ -165,8 +181,9 @@ export function HistorialAcademicoPage() {
   const [modalFormulario, setModalFormulario] = useState(false);
   const [registroEditar, setRegistroEditar] =
     useState<HistorialAcademico | null>(null);
-  const [formulario, setFormulario] =
-    useState<FormularioHistorial>(formularioInicial);
+  const [formulario, setFormulario] = useState<FormularioHistorial>(
+    crearFormularioInicial,
+  );
 
   const [archivo, setArchivo] = useState<File | null>(null);
   const [importando, setImportando] = useState(false);
@@ -176,12 +193,14 @@ export function HistorialAcademicoPage() {
     try {
       const [
         historialRes,
+        informesEstRes,
         usuariosRes,
         asignaturasRes,
         carrerasRes,
         planesRes,
       ] = await Promise.allSettled([
         historialAcademicoService.getAll(),
+        informesService.getEstudiantes(),
         canAccessUsuarios ? usuariosService.getAll() : Promise.resolve([]),
         asignaturasService.getAll(),
         carrerasService.getAll(),
@@ -196,6 +215,9 @@ export function HistorialAcademicoPage() {
       setError('');
       setRegistros(historialRes.value);
 
+      if (informesEstRes.status === 'fulfilled') {
+        setEstudiantesCatalogo(informesEstRes.value);
+      }
       if (usuariosRes.status === 'fulfilled') {
         setUsuarios(usuariosRes.value);
       }
@@ -218,6 +240,7 @@ export function HistorialAcademicoPage() {
 
     Promise.allSettled([
       historialAcademicoService.getAll(),
+      informesService.getEstudiantes(),
       canAccessUsuarios ? usuariosService.getAll() : Promise.resolve([]),
       asignaturasService.getAll(),
       carrerasService.getAll(),
@@ -226,6 +249,7 @@ export function HistorialAcademicoPage() {
       .then(
         ([
           historialRes,
+          informesEstRes,
           usuariosRes,
           asignaturasRes,
           carrerasRes,
@@ -241,6 +265,9 @@ export function HistorialAcademicoPage() {
           setError('');
           setRegistros(historialRes.value);
 
+          if (informesEstRes.status === 'fulfilled') {
+            setEstudiantesCatalogo(informesEstRes.value);
+          }
           if (usuariosRes.status === 'fulfilled') {
             setUsuarios(usuariosRes.value);
           }
@@ -337,20 +364,25 @@ export function HistorialAcademicoPage() {
 
   const abrirNuevo = () => {
     setRegistroEditar(null);
-    setFormulario(formularioInicial);
+    setFormulario(crearFormularioInicial());
     setError('');
     setModalFormulario(true);
   };
 
   const abrirEdicion = (registro: HistorialAcademico) => {
     setRegistroEditar(registro);
+    const parsedPeriodo = parsePeriodo(registro.periodo);
 
     setFormulario({
       usuario_id: String(registro.usuario_id),
       asignatura_id: String(registro.asignatura_id),
       plan_estudio_id: String(registro.plan_estudio_id ?? ''),
-      periodo: registro.periodo,
-      nota: registro.nota === null ? '' : String(registro.nota),
+      periodoAnio: parsedPeriodo.anio,
+      periodoCiclo: parsedPeriodo.ciclo,
+      nota:
+        registro.estado === 'EN_CURSO' || registro.nota === null
+          ? ''
+          : String(registro.nota),
       estado: registro.estado,
       intento: String(registro.intento),
     });
@@ -364,11 +396,14 @@ export function HistorialAcademicoPage() {
 
     if (!puedeEditar) return;
 
-    const nota = formulario.nota.trim();
-    const periodoValido = /^\d{4}-[12]$/.test(formulario.periodo);
+    const periodoStr = buildPeriodoString(
+      formulario.periodoAnio,
+      formulario.periodoCiclo,
+    );
+    const nota = formulario.estado === 'EN_CURSO' ? '' : formulario.nota.trim();
 
-    if (!periodoValido) {
-      setError('El período debe tener el formato 2026-1 o 2026-2.');
+    if (!isValidPeriodo(periodoStr)) {
+      setError('El período debe tener el formato AAAA/Otoño o AAAA/Primavera.');
       return;
     }
 
@@ -381,7 +416,7 @@ export function HistorialAcademicoPage() {
       usuario_id: Number(formulario.usuario_id),
       asignatura_id: Number(formulario.asignatura_id),
       plan_estudio_id: Number(formulario.plan_estudio_id),
-      periodo: formulario.periodo,
+      periodo: periodoStr,
       ...(nota ? { nota: Number(nota) } : {}),
       estado: formulario.estado,
       intento: Number(formulario.intento),
@@ -401,7 +436,7 @@ export function HistorialAcademicoPage() {
 
       setModalFormulario(false);
       setRegistroEditar(null);
-      setFormulario(formularioInicial);
+      setFormulario(crearFormularioInicial());
 
       await cargarDatos();
     } catch (err) {
@@ -462,29 +497,60 @@ export function HistorialAcademicoPage() {
   const usuariosDisponibles = useMemo(() => {
     const mapa = new Map<
       number,
-      { id: number; nombre_completo: string; ci: string }
+      {
+        id: number;
+        nombre_completo: string;
+        ci: string;
+        plan_estudio_id?: number | null;
+      }
     >();
 
-    // QA-11: si la lista proviene de /api/usuarios, filtrar estrictamente a rol ESTUDIANTE
+    // 1) Fuente principal: GET /api/informes/estudiantes (incluye plan_estudio_id)
+    estudiantesCatalogo.forEach((est) => {
+      mapa.set(est.id, {
+        id: est.id,
+        nombre_completo: est.nombre_completo,
+        ci: est.ci,
+        plan_estudio_id: est.plan_estudio_id ?? null,
+      });
+    });
+
+    // 2) Respaldo / enriquecimiento con /api/usuarios (solo rol ESTUDIANTE — QA-11)
     if (usuarios.length > 0) {
       usuarios
         .filter((u) => normalizeRoleName(u.rol?.nombre) === ROLES.ESTUDIANTE)
         .forEach((u) => {
-          mapa.set(u.id, {
-            id: u.id,
-            nombre_completo: u.nombre_completo,
-            ci: u.ci,
-          });
+          const existing = mapa.get(u.id);
+          if (!existing) {
+            mapa.set(u.id, {
+              id: u.id,
+              nombre_completo: u.nombre_completo,
+              ci: u.ci,
+              plan_estudio_id: u.plan_estudio_id ?? null,
+            });
+          } else if (
+            existing.plan_estudio_id == null &&
+            u.plan_estudio_id != null
+          ) {
+            mapa.set(u.id, {
+              ...existing,
+              plan_estudio_id: u.plan_estudio_id,
+            });
+          }
         });
     }
 
-    // Respaldo con los estudiantes presentes en el historial (útil para COORDINADOR sin acceso a /usuarios)
+    // 3) Respaldo con los estudiantes presentes en el historial
     estudiantes.forEach((e) => {
       if (!mapa.has(e.id)) {
+        const planFromReg = e.asignaturas.find(
+          (a) => a.plan_estudio_id != null,
+        )?.plan_estudio_id;
         mapa.set(e.id, {
           id: e.id,
           nombre_completo: e.nombre,
           ci: e.ci,
+          plan_estudio_id: planFromReg ?? null,
         });
       }
     });
@@ -492,7 +558,7 @@ export function HistorialAcademicoPage() {
     return Array.from(mapa.values()).sort((a, b) =>
       a.nombre_completo.localeCompare(b.nombre_completo, 'es'),
     );
-  }, [usuarios, estudiantes]);
+  }, [estudiantesCatalogo, usuarios, estudiantes]);
 
   const carrerasMap = useMemo(() => {
     const map = new Map<number, string>();
@@ -979,12 +1045,20 @@ export function HistorialAcademicoPage() {
                 <select
                   className="form-control"
                   value={formulario.usuario_id}
-                  onChange={(event) =>
-                    setFormulario({
-                      ...formulario,
-                      usuario_id: event.target.value,
-                    })
-                  }
+                  onChange={(event) => {
+                    const nextUid = event.target.value;
+                    const foundEst = usuariosDisponibles.find(
+                      (u) => String(u.id) === nextUid,
+                    );
+                    setFormulario((prev) => ({
+                      ...prev,
+                      usuario_id: nextUid,
+                      plan_estudio_id:
+                        foundEst?.plan_estudio_id != null
+                          ? String(foundEst.plan_estudio_id)
+                          : prev.plan_estudio_id,
+                    }));
+                  }}
                   required
                   disabled={Boolean(registroEditar)}
                 >
@@ -1042,41 +1116,84 @@ export function HistorialAcademicoPage() {
               </div>
 
               <div>
-                <label className="form-label">Período</label>
-                <input
-                  className="form-control"
-                  type="text"
-                  placeholder="2026-1"
-                  value={formulario.periodo}
-                  onChange={(event) =>
-                    setFormulario({
-                      ...formulario,
-                      periodo: event.target.value,
-                    })
-                  }
-                  pattern="\d{4}-[12]"
-                  title="Usá el formato 2026-1 o 2026-2"
-                  required
-                />
+                <label className="form-label">Período (Año / Ciclo)</label>
+                <div className="periodo-picker">
+                  <select
+                    className="form-control"
+                    value={String(formulario.periodoAnio)}
+                    onChange={(event) =>
+                      setFormulario({
+                        ...formulario,
+                        periodoAnio: Number(event.target.value),
+                      })
+                    }
+                    aria-label="Año del período"
+                    required
+                  >
+                    {getAnioOptions(formulario.periodoAnio).map((y) => (
+                      <option key={y} value={String(y)}>
+                        {y}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="form-control"
+                    value={formulario.periodoCiclo}
+                    onChange={(event) =>
+                      setFormulario({
+                        ...formulario,
+                        periodoCiclo: event.target.value as CicloAcademico,
+                      })
+                    }
+                    aria-label="Ciclo del período"
+                    required
+                  >
+                    {CICLOS_ACADEMICOS.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <span className="form-hint">
+                  Valor:{' '}
+                  <code>
+                    {buildPeriodoString(
+                      formulario.periodoAnio,
+                      formulario.periodoCiclo,
+                    )}
+                  </code>
+                </span>
               </div>
 
               <div>
-                <label className="form-label">Calificación</label>
+                <label className="form-label">Calificación (0 a 5)</label>
                 <input
                   className="form-control"
                   type="number"
                   min="0"
                   max="5"
                   step="0.01"
-                  placeholder="Ej.: 4"
-                  value={formulario.nota}
-                  onChange={(event) =>
-                    setFormulario({
-                      ...formulario,
-                      nota: event.target.value,
-                    })
+                  placeholder={
+                    formulario.estado === 'EN_CURSO'
+                      ? 'Deshabilitada en curso'
+                      : 'Ej.: 4'
                   }
+                  value={formulario.nota}
+                  disabled={formulario.estado === 'EN_CURSO'}
+                  onChange={(event) => {
+                    const nextNota = event.target.value;
+                    setFormulario((prev) => ({
+                      ...prev,
+                      nota: nextNota,
+                      estado: computeEstadoFromNota(nextNota, prev.estado),
+                    }));
+                  }}
                 />
+                <span className="form-hint">
+                  Nota ≥ 2 cambia a Aprobado; nota 0–1 cambia a Reprobado (excepto
+                  Convalidado).
+                </span>
               </div>
 
               <div>
@@ -1084,12 +1201,14 @@ export function HistorialAcademicoPage() {
                 <select
                   className="form-control"
                   value={formulario.estado}
-                  onChange={(event) =>
-                    setFormulario({
-                      ...formulario,
-                      estado: event.target.value as EstadoHistorial,
-                    })
-                  }
+                  onChange={(event) => {
+                    const nextEstado = event.target.value as EstadoHistorial;
+                    setFormulario((prev) => ({
+                      ...prev,
+                      estado: nextEstado,
+                      nota: nextEstado === 'EN_CURSO' ? '' : prev.nota,
+                    }));
+                  }}
                   required
                 >
                   {estados.map((estado) => (

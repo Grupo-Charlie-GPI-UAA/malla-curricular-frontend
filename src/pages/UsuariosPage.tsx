@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
+  ChevronDown,
+  ChevronRight,
+  Layers,
   Pencil,
   Plus,
   RefreshCw,
@@ -12,9 +15,18 @@ import { Modal } from '../components/Modal';
 import { useAuth } from '../context/authContextStore';
 import { useToast } from '../context/toastContextStore';
 import { getErrorMessage } from '../services/api';
-import { rolesService, usuariosService } from '../services/endpoints';
+import {
+  carrerasService,
+  facultadesService,
+  planesEstudioService,
+  rolesService,
+  usuariosService,
+} from '../services/endpoints';
 import type {
+  Carrera,
   CreateUsuarioPayload,
+  Facultad,
+  PlanEstudio,
   Rol,
   UpdateUsuarioPayload,
   Usuario,
@@ -31,6 +43,9 @@ interface UsuarioFormState {
   email: string;
   password: string;
   rol_id: string;
+  facultad_id: string;
+  carrera_id: string;
+  plan_estudio_id: string;
   activo: boolean;
 }
 
@@ -40,6 +55,9 @@ const EMPTY_FORM: UsuarioFormState = {
   email: '',
   password: '',
   rol_id: '',
+  facultad_id: '',
+  carrera_id: '',
+  plan_estudio_id: '',
   activo: true,
 };
 
@@ -56,9 +74,17 @@ export function UsuariosPage() {
   const toast = useToast();
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [roles, setRoles] = useState<Rol[]>([]);
+  const [facultades, setFacultades] = useState<Facultad[]>([]);
+  const [carreras, setCarreras] = useState<Carrera[]>([]);
+  const [planes, setPlanes] = useState<PlanEstudio[]>([]);
   const [loading, setLoading] = useState(true);
+
   const [search, setSearch] = useState('');
   const [rolFilter, setRolFilter] = useState<string>('ALL');
+  const [groupByRole, setGroupByRole] = useState(false);
+  const [collapsedRoles, setCollapsedRoles] = useState<Record<string, boolean>>(
+    {},
+  );
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Usuario | null>(null);
@@ -85,13 +111,36 @@ export function UsuariosPage() {
     return matched ? [matched, ...assignableRoles] : assignableRoles;
   }, [assignableRoles, canChangeUserRole, editing, roles]);
 
+  const carrerasById = useMemo(() => {
+    const map = new Map<number, Carrera>();
+    carreras.forEach((c) => map.set(c.id, c));
+    return map;
+  }, [carreras]);
+
+  const planesById = useMemo(() => {
+    const map = new Map<number, PlanEstudio>();
+    planes.forEach((p) => map.set(p.id, p));
+    return map;
+  }, [planes]);
+
+  const fetchAllData = useCallback(async () => {
+    const [usersRes, rolesRes, facRes, carRes, planesRes] =
+      await Promise.allSettled([
+        usuariosService.getAll(),
+        rolesService.getAll(),
+        facultadesService.getAll(),
+        carrerasService.getAll(),
+        planesEstudioService.getAll(),
+      ]);
+
+    return { usersRes, rolesRes, facRes, carRes, planesRes };
+  }, []);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [usersRes, rolesRes] = await Promise.allSettled([
-        usuariosService.getAll(),
-        rolesService.getAll(),
-      ]);
+      const { usersRes, rolesRes, facRes, carRes, planesRes } =
+        await fetchAllData();
 
       if (usersRes.status === 'rejected') {
         toast.error(
@@ -104,22 +153,21 @@ export function UsuariosPage() {
         setUsuarios(usersRes.value);
       }
 
-      if (rolesRes.status === 'fulfilled') {
-        setRoles(rolesRes.value);
-      }
+      if (rolesRes.status === 'fulfilled') setRoles(rolesRes.value);
+      if (facRes.status === 'fulfilled') setFacultades(facRes.value);
+      if (carRes.status === 'fulfilled') setCarreras(carRes.value);
+      if (planesRes.status === 'fulfilled') setPlanes(planesRes.value);
     } finally {
       setLoading(false);
     }
-  }, [toast]);
+  }, [fetchAllData, toast]);
 
   useEffect(() => {
     let active = true;
-    const fetchInitial = async () => {
+    const init = async () => {
       try {
-        const [usersRes, rolesRes] = await Promise.allSettled([
-          usuariosService.getAll(),
-          rolesService.getAll(),
-        ]);
+        const { usersRes, rolesRes, facRes, carRes, planesRes } =
+          await fetchAllData();
         if (!active) return;
 
         if (usersRes.status === 'rejected') {
@@ -133,33 +181,120 @@ export function UsuariosPage() {
           setUsuarios(usersRes.value);
         }
 
-        if (rolesRes.status === 'fulfilled') {
-          setRoles(rolesRes.value);
-        }
+        if (rolesRes.status === 'fulfilled') setRoles(rolesRes.value);
+        if (facRes.status === 'fulfilled') setFacultades(facRes.value);
+        if (carRes.status === 'fulfilled') setCarreras(carRes.value);
+        if (planesRes.status === 'fulfilled') setPlanes(planesRes.value);
       } finally {
         if (active) setLoading(false);
       }
     };
-    void fetchInitial();
+    void init();
     return () => {
       active = false;
     };
-  }, [toast]);
+  }, [fetchAllData, toast]);
+
+  // Contadores por rol para los chips rápidos
+  const roleChips = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const u of usuarios) {
+      const key = String(u.rol_id);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+
+    const fromCatalog = roles.map((r) => ({
+      id: String(r.id),
+      nombre: r.nombre,
+      count: counts.get(String(r.id)) ?? 0,
+    }));
+
+    // Incluir roles presentes en usuarios si /roles no devolvió todos
+    for (const u of usuarios) {
+      const key = String(u.rol_id);
+      if (!fromCatalog.some((c) => c.id === key)) {
+        fromCatalog.push({
+          id: key,
+          nombre: u.rol?.nombre ?? `Rol #${u.rol_id}`,
+          count: counts.get(key) ?? 0,
+        });
+      }
+    }
+
+    return fromCatalog;
+  }, [roles, usuarios]);
+
+  const formatUserPlan = useCallback(
+    (u: Usuario): string | null => {
+      const plan =
+        u.plan_estudio ??
+        (u.plan_estudio_id ? planesById.get(u.plan_estudio_id) : null);
+      if (!plan) return null;
+      const carreraNombre =
+        plan.carrera?.nombre ?? carrerasById.get(plan.carrera_id)?.nombre;
+      return carreraNombre
+        ? `${carreraNombre} — ${plan.nombre_plan}`
+        : plan.nombre_plan;
+    },
+    [carrerasById, planesById],
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return usuarios.filter((u) => {
       const matchesRol =
         rolFilter === 'ALL' || String(u.rol_id) === rolFilter;
+      const planLabel = (formatUserPlan(u) ?? '').toLowerCase();
       const matchesQuery =
         !q ||
         u.nombre_completo.toLowerCase().includes(q) ||
         u.ci.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
-        (u.rol?.nombre ?? '').toLowerCase().includes(q);
+        (u.rol?.nombre ?? '').toLowerCase().includes(q) ||
+        planLabel.includes(q);
       return matchesRol && matchesQuery;
     });
-  }, [usuarios, search, rolFilter]);
+  }, [usuarios, search, rolFilter, formatUserPlan]);
+
+  // Agrupación por rol para el modo "Agrupar por rol"
+  const groupedByRole = useMemo(() => {
+    const map = new Map<string, { roleKey: string; roleName: string; items: Usuario[] }>();
+    for (const u of filtered) {
+      const key = String(u.rol_id);
+      const roleName = u.rol?.nombre ?? `Rol #${u.rol_id}`;
+      const existing = map.get(key);
+      if (existing) {
+        existing.items.push(u);
+      } else {
+        map.set(key, { roleKey: key, roleName, items: [u] });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      a.roleName.localeCompare(b.roleName, 'es'),
+    );
+  }, [filtered]);
+
+  // Detectar si el rol seleccionado en el modal es ESTUDIANTE
+  const selectedModalRole = useMemo(() => {
+    return (
+      roles.find((r) => String(r.id) === form.rol_id) ??
+      (editing && String(editing.rol_id) === form.rol_id ? editing.rol : undefined)
+    );
+  }, [editing, form.rol_id, roles]);
+
+  const isSelectedRoleEstudiante =
+    normalizeRoleName(selectedModalRole?.nombre) === ROLES.ESTUDIANTE;
+
+  // Selectores en cascada Facultad -> Carrera -> Plan en el modal
+  const modalCarreras = useMemo(() => {
+    if (!form.facultad_id) return carreras;
+    return carreras.filter((c) => String(c.facultad_id) === form.facultad_id);
+  }, [carreras, form.facultad_id]);
+
+  const modalPlanes = useMemo(() => {
+    if (!form.carrera_id) return [];
+    return planes.filter((p) => String(p.carrera_id) === form.carrera_id);
+  }, [planes, form.carrera_id]);
 
   const openCreate = () => {
     if (!canWriteUsuarios) return;
@@ -173,6 +308,13 @@ export function UsuariosPage() {
 
   const openEdit = (u: Usuario) => {
     if (!canWriteUsuarios) return;
+    const plan =
+      u.plan_estudio ??
+      (u.plan_estudio_id ? planesById.get(u.plan_estudio_id) : null);
+    const carrera = plan
+      ? plan.carrera ?? carrerasById.get(plan.carrera_id)
+      : undefined;
+
     setEditing(u);
     setForm({
       nombre_completo: u.nombre_completo,
@@ -180,6 +322,9 @@ export function UsuariosPage() {
       email: u.email,
       password: '',
       rol_id: String(u.rol_id),
+      facultad_id: carrera ? String(carrera.facultad_id) : '',
+      carrera_id: plan ? String(plan.carrera_id) : '',
+      plan_estudio_id: u.plan_estudio_id ? String(u.plan_estudio_id) : '',
       activo: u.activo,
     });
     setModalOpen(true);
@@ -211,12 +356,19 @@ export function UsuariosPage() {
 
     setSaving(true);
     try {
+      const planEstudioIdValue = isSelectedRoleEstudiante
+        ? form.plan_estudio_id
+          ? Number(form.plan_estudio_id)
+          : null
+        : null;
+
       if (editing) {
         const payload: UpdateUsuarioPayload = {
           nombre_completo: form.nombre_completo.trim(),
           ci: form.ci.trim(),
           email: form.email.trim(),
           activo: form.activo,
+          plan_estudio_id: planEstudioIdValue,
         };
         if (canChangeUserRole && form.rol_id) {
           payload.rol_id = Number(form.rol_id);
@@ -236,6 +388,9 @@ export function UsuariosPage() {
           password: form.password,
           rol_id: Number(form.rol_id),
           activo: form.activo,
+          ...(isSelectedRoleEstudiante
+            ? { plan_estudio_id: planEstudioIdValue }
+            : {}),
         };
         await usuariosService.create(payload);
         toast.success(
@@ -269,6 +424,87 @@ export function UsuariosPage() {
     }
   };
 
+  const toggleRoleCollapse = (roleKey: string) => {
+    setCollapsedRoles((prev) => ({ ...prev, [roleKey]: !prev[roleKey] }));
+  };
+
+  const renderUserRows = (list: Usuario[]) =>
+    list.map((u) => {
+      const isTargetAdmin = normalizeRoleName(u.rol?.nombre) === ROLES.ADMIN;
+      const isStudentRow =
+        normalizeRoleName(u.rol?.nombre) === ROLES.ESTUDIANTE;
+      const canEditRow =
+        canWriteUsuarios && (canAssignAdminRole || !isTargetAdmin);
+      const canDeleteRow =
+        canDeleteUsuarios && (canAssignAdminRole || !isTargetAdmin);
+      const planLabel = formatUserPlan(u);
+
+      return (
+        <tr key={u.id}>
+          <td>
+            <strong>{u.nombre_completo}</strong>
+          </td>
+          <td>
+            <code>{u.ci}</code>
+          </td>
+          <td>{u.email}</td>
+          <td>
+            <span className="badge badge--primary">
+              {u.rol?.nombre ?? `Rol #${u.rol_id}`}
+            </span>
+          </td>
+          <td>
+            {planLabel ? (
+              <span className="user-plan-label">{planLabel}</span>
+            ) : isStudentRow ? (
+              <span className="report-muted">Sin plan asignado</span>
+            ) : (
+              <span className="report-muted">—</span>
+            )}
+          </td>
+          <td>
+            <span
+              className={`badge ${
+                u.activo ? 'badge--success' : 'badge--danger'
+              }`}
+            >
+              {u.activo ? 'Activo' : 'Inactivo'}
+            </span>
+          </td>
+          {canWriteUsuarios && (
+            <td style={{ textAlign: 'right' }}>
+              <div className="table-actions">
+                {canEditRow ? (
+                  <button
+                    type="button"
+                    className="btn-icon btn-icon--edit"
+                    onClick={() => openEdit(u)}
+                    title="Editar usuario"
+                    aria-label={`Editar usuario ${u.nombre_completo}`}
+                  >
+                    <Pencil size={15} />
+                  </button>
+                ) : (
+                  <span className="badge badge--neutral">Solo Admin</span>
+                )}
+                {canDeleteRow && (
+                  <button
+                    type="button"
+                    className="btn-icon btn-icon--delete"
+                    onClick={() => setDeleteTarget(u)}
+                    title="Eliminar usuario"
+                    aria-label={`Eliminar usuario ${u.nombre_completo}`}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                )}
+              </div>
+            </td>
+          )}
+        </tr>
+      );
+    });
+
   const isRoleLockedInModal = Boolean(editing) && !canChangeUserRole;
 
   return (
@@ -277,8 +513,8 @@ export function UsuariosPage() {
         <div>
           <h1 className="page-header__title">Gestor de Usuarios</h1>
           <p className="page-header__subtitle">
-            Administración de cuentas institucionales, credenciales y asignación
-            de roles.
+            Administración de cuentas institucionales, asignación de roles y
+            carrera/plan para estudiantes.
           </p>
         </div>
         <div className="page-header__actions">
@@ -304,6 +540,53 @@ export function UsuariosPage() {
         </div>
       </div>
 
+      {/* Chips de filtro rápido por rol + toggle Agrupar por rol */}
+      <section className="card users-role-bar" aria-label="Filtro rápido por rol">
+        <div className="malla-quick-filters__pills" role="group" aria-label="Filtrar usuarios por rol">
+          <button
+            type="button"
+            className={`malla-filter-pill ${
+              rolFilter === 'ALL' ? 'malla-filter-pill--active' : ''
+            }`}
+            onClick={() => setRolFilter('ALL')}
+            aria-pressed={rolFilter === 'ALL'}
+          >
+            <span>Todos</span>
+            <span className="malla-filter-pill__count">{usuarios.length}</span>
+          </button>
+
+          {roleChips.map((chip) => {
+            const active = rolFilter === chip.id;
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                className={`malla-filter-pill ${
+                  active ? 'malla-filter-pill--active' : ''
+                }`}
+                onClick={() => setRolFilter(chip.id)}
+                aria-pressed={active}
+              >
+                <span>{chip.nombre}</span>
+                <span className="malla-filter-pill__count">{chip.count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          className={`btn btn--sm ${
+            groupByRole ? 'btn--primary' : 'btn--secondary'
+          }`}
+          onClick={() => setGroupByRole((prev) => !prev)}
+          aria-pressed={groupByRole}
+        >
+          <Layers size={14} />
+          <span>Agrupar por rol</span>
+        </button>
+      </section>
+
       <div className="card">
         <div className="toolbar">
           <div className="toolbar__filters">
@@ -312,7 +595,7 @@ export function UsuariosPage() {
               <input
                 type="text"
                 className="form-control"
-                placeholder="Buscar por nombre, CI o correo..."
+                placeholder="Buscar por nombre, CI, correo o carrera/plan..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
@@ -325,9 +608,9 @@ export function UsuariosPage() {
               aria-label="Filtrar por rol"
             >
               <option value="ALL">Todos los roles</option>
-              {roles.map((r) => (
-                <option key={r.id} value={String(r.id)}>
-                  {r.nombre}
+              {roleChips.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.nombre} ({r.count})
                 </option>
               ))}
             </select>
@@ -354,6 +637,60 @@ export function UsuariosPage() {
               usuario.
             </p>
           </div>
+        ) : groupByRole ? (
+          <div className="role-groups-wrap">
+            {groupedByRole.map((group) => {
+              const isCollapsed = Boolean(collapsedRoles[group.roleKey]);
+              return (
+                <div key={group.roleKey} className="role-group-section">
+                  <button
+                    type="button"
+                    className="role-group-section__header"
+                    onClick={() => toggleRoleCollapse(group.roleKey)}
+                    aria-expanded={!isCollapsed}
+                  >
+                    <div className="role-group-section__left">
+                      {isCollapsed ? (
+                        <ChevronRight size={17} />
+                      ) : (
+                        <ChevronDown size={17} />
+                      )}
+                      <span className="badge badge--primary">
+                        {group.roleName}
+                      </span>
+                      <span className="role-group-section__count">
+                        {group.items.length} usuario
+                        {group.items.length === 1 ? '' : 's'}
+                      </span>
+                    </div>
+                  </button>
+
+                  {!isCollapsed && (
+                    <div className="table-wrap">
+                      <table className="data-table">
+                        <thead>
+                          <tr>
+                            <th>Nombre Completo</th>
+                            <th>C.I.</th>
+                            <th>Correo Electrónico</th>
+                            <th>Rol</th>
+                            <th>Carrera / Plan</th>
+                            <th>Estado</th>
+                            {canWriteUsuarios && (
+                              <th style={{ width: 120, textAlign: 'right' }}>
+                                Acciones
+                              </th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>{renderUserRows(group.items)}</tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         ) : (
           <div className="table-wrap">
             <table className="data-table">
@@ -363,80 +700,14 @@ export function UsuariosPage() {
                   <th>C.I.</th>
                   <th>Correo Electrónico</th>
                   <th>Rol</th>
+                  <th>Carrera / Plan</th>
                   <th>Estado</th>
                   {canWriteUsuarios && (
                     <th style={{ width: 120, textAlign: 'right' }}>Acciones</th>
                   )}
                 </tr>
               </thead>
-              <tbody>
-                {filtered.map((u) => {
-                  const isTargetAdmin =
-                    normalizeRoleName(u.rol?.nombre) === ROLES.ADMIN;
-                  const canEditRow =
-                    canWriteUsuarios && (canAssignAdminRole || !isTargetAdmin);
-                  const canDeleteRow =
-                    canDeleteUsuarios && (canAssignAdminRole || !isTargetAdmin);
-
-                  return (
-                    <tr key={u.id}>
-                      <td>
-                        <strong>{u.nombre_completo}</strong>
-                      </td>
-                      <td>
-                        <code>{u.ci}</code>
-                      </td>
-                      <td>{u.email}</td>
-                      <td>
-                        <span className="badge badge--primary">
-                          {u.rol?.nombre ?? `Rol #${u.rol_id}`}
-                        </span>
-                      </td>
-                      <td>
-                        <span
-                          className={`badge ${
-                            u.activo ? 'badge--success' : 'badge--danger'
-                          }`}
-                        >
-                          {u.activo ? 'Activo' : 'Inactivo'}
-                        </span>
-                      </td>
-                      {canWriteUsuarios && (
-                        <td style={{ textAlign: 'right' }}>
-                          <div className="table-actions">
-                            {canEditRow ? (
-                              <button
-                                type="button"
-                                className="btn-icon btn-icon--edit"
-                                onClick={() => openEdit(u)}
-                                title="Editar usuario"
-                                aria-label={`Editar usuario ${u.nombre_completo}`}
-                              >
-                                <Pencil size={15} />
-                              </button>
-                            ) : (
-                              <span className="badge badge--neutral">
-                                Solo Admin
-                              </span>
-                            )}
-                            {canDeleteRow && (
-                              <button
-                                type="button"
-                                className="btn-icon btn-icon--delete"
-                                onClick={() => setDeleteTarget(u)}
-                                title="Eliminar usuario"
-                                aria-label={`Eliminar usuario ${u.nombre_completo}`}
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
+              <tbody>{renderUserRows(filtered)}</tbody>
             </table>
           </div>
         )}
@@ -520,7 +791,23 @@ export function UsuariosPage() {
                 id="u-rol"
                 className="form-control"
                 value={form.rol_id}
-                onChange={(e) => setForm({ ...form, rol_id: e.target.value })}
+                onChange={(e) => {
+                  const nextRolId = e.target.value;
+                  const nextRole = roles.find((r) => String(r.id) === nextRolId);
+                  const isEst =
+                    normalizeRoleName(nextRole?.nombre) === ROLES.ESTUDIANTE;
+                  setForm({
+                    ...form,
+                    rol_id: nextRolId,
+                    ...(isEst
+                      ? {}
+                      : {
+                          facultad_id: '',
+                          carrera_id: '',
+                          plan_estudio_id: '',
+                        }),
+                  });
+                }}
                 disabled={isRoleLockedInModal}
                 required={!isRoleLockedInModal}
               >
@@ -544,6 +831,107 @@ export function UsuariosPage() {
                 </span>
               )}
             </div>
+
+            {/* Cascada Facultad -> Carrera -> Plan de Estudio cuando el rol es ESTUDIANTE */}
+            {isSelectedRoleEstudiante && (
+              <div className="form-group form-group--full user-plan-cascade">
+                <div className="user-plan-cascade__title">
+                  Asignación Académica del Estudiante (Carrera y Plan de Estudio)
+                </div>
+
+                <div className="form-grid">
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="u-facultad">
+                      Facultad
+                    </label>
+                    <select
+                      id="u-facultad"
+                      className="form-control"
+                      value={form.facultad_id}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          facultad_id: e.target.value,
+                          carrera_id: '',
+                          plan_estudio_id: '',
+                        })
+                      }
+                    >
+                      <option value="">Todas las facultades</option>
+                      {facultades.map((f) => (
+                        <option key={f.id} value={String(f.id)}>
+                          {f.codigo} — {f.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-group">
+                    <label className="form-label" htmlFor="u-carrera">
+                      Carrera
+                    </label>
+                    <select
+                      id="u-carrera"
+                      className="form-control"
+                      value={form.carrera_id}
+                      onChange={(e) => {
+                        const nextCarreraId = e.target.value;
+                        const planesCar = planes.filter(
+                          (p) => String(p.carrera_id) === nextCarreraId,
+                        );
+                        const vigente =
+                          planesCar.find((p) => p.vigente) ?? planesCar[0];
+                        setForm({
+                          ...form,
+                          carrera_id: nextCarreraId,
+                          plan_estudio_id: vigente ? String(vigente.id) : '',
+                        });
+                      }}
+                    >
+                      <option value="">Seleccione una carrera...</option>
+                      {modalCarreras.map((c) => (
+                        <option key={c.id} value={String(c.id)}>
+                          {c.codigo} — {c.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="form-group form-group--full">
+                    <label className="form-label" htmlFor="u-plan">
+                      Plan de Estudio
+                    </label>
+                    <select
+                      id="u-plan"
+                      className="form-control"
+                      value={form.plan_estudio_id}
+                      onChange={(e) =>
+                        setForm({ ...form, plan_estudio_id: e.target.value })
+                      }
+                      disabled={!form.carrera_id}
+                    >
+                      <option value="">
+                        {!form.carrera_id
+                          ? 'Seleccione primero una carrera'
+                          : modalPlanes.length === 0
+                            ? 'Sin planes para esta carrera'
+                            : 'Sin plan asignado'}
+                      </option>
+                      {modalPlanes.map((p) => (
+                        <option key={p.id} value={String(p.id)}>
+                          {p.nombre_plan} ({p.codigo_resolucion})
+                          {p.vigente ? ' · Vigente' : ''}
+                        </option>
+                      ))}
+                    </select>
+                    <span className="form-hint">
+                      Permite autoseleccionar la carrera y plan del estudiante en
+                      Historial, Malla Dinámica e Informes.
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="form-group form-group--full">
               <label className="form-label" htmlFor="u-email">

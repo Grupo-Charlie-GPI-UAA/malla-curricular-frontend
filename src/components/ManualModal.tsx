@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   BookOpen,
@@ -7,22 +7,74 @@ import {
   Lightbulb,
   X,
 } from 'lucide-react';
+import { useAuth } from '../context/authContextStore';
 import {
   getManualForPath,
   MANUAL_ROUTES_ORDER,
   MANUAL_USUARIO,
 } from '../data/manualUsuario';
+import { getPermissions, type UserPermissions } from '../utils/permissions';
 
 interface ManualModalProps {
   onClose: () => void;
 }
 
+function canSeeManualRoute(
+  ruta: string,
+  permissions: UserPermissions,
+  isAuthenticated: boolean,
+): boolean {
+  if (ruta === '/login' || ruta === '/') return true;
+  if (!isAuthenticated) return false;
+
+  switch (ruta) {
+    case '/roles':
+      return permissions.canManageRoles;
+    case '/usuarios':
+      return permissions.canAccessUsuarios;
+    case '/facultades':
+    case '/carreras':
+    case '/planes-estudio':
+      return permissions.canSeeEstructura;
+    case '/asignaturas':
+    case '/estructura-semestral':
+      return permissions.canSeeAsignaturas;
+    case '/correlativas':
+    case '/creditos-minimos':
+      return permissions.canSeePrerrequisitos;
+    case '/historial-academico':
+      return permissions.canSeeHistorial;
+    case '/malla-dinamica':
+      return permissions.canSeeMallaDinamica;
+    case '/informes':
+      return permissions.canSeeInformes;
+    default:
+      return true;
+  }
+}
+
 export function ManualModal({ onClose }: ManualModalProps) {
+  const { usuario, isAuthenticated } = useAuth();
   const location = useLocation();
+  const permissions = useMemo(() => getPermissions(usuario), [usuario]);
+
+  const visibleRoutes = useMemo(
+    () =>
+      MANUAL_ROUTES_ORDER.filter((ruta) =>
+        canSeeManualRoute(ruta, permissions, isAuthenticated),
+      ),
+    [isAuthenticated, permissions],
+  );
+
   const currentManual = getManualForPath(location.pathname);
   const [overrideRoute, setOverrideRoute] = useState<string | null>(null);
 
-  const selectedRoute = overrideRoute ?? currentManual.ruta;
+  const candidateRoute = overrideRoute ?? currentManual.ruta;
+  const selectedRoute = (visibleRoutes as readonly string[]).includes(
+    candidateRoute,
+  )
+    ? candidateRoute
+    : (visibleRoutes[0] ?? '/');
   const manual = MANUAL_USUARIO[selectedRoute] ?? currentManual;
 
   return (
@@ -67,7 +119,7 @@ export function ManualModal({ onClose }: ManualModalProps) {
           <aside className="manual-modal__sidebar" aria-label="Índice del manual">
             <div className="manual-modal__sidebar-title">Guías por Pantalla</div>
             <ul className="manual-modal__nav">
-              {MANUAL_ROUTES_ORDER.map((ruta) => {
+              {visibleRoutes.map((ruta) => {
                 const entry = MANUAL_USUARIO[ruta];
                 const isSelected = selectedRoute === ruta;
                 const isCurrent = currentManual.ruta === ruta;

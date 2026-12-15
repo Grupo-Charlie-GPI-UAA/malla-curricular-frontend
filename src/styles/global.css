@@ -526,6 +526,12 @@ textarea.form-control {
   color: var(--uaa-red);
 }
 
+.badge--info {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+  color: #1d4ed8;
+}
+
 .badge--neutral {
   background-color: var(--bg-hover);
   border-color: var(--border-color);

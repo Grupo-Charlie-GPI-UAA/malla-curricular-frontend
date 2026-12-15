@@ -135,6 +135,7 @@ function normalizeEstudianteResumen(
     nombre_completo: nombre || `Estudiante #${id}`,
     ci: asString(raw.ci, '—'),
     email: asString(raw.email, ''),
+    plan_estudio_id: asNullableNumber(raw.plan_estudio_id),
   };
 }
 
@@ -659,6 +660,10 @@ export function normalizeInformeMallaResponse(
       creditos_minimos: asNullableNumber(
         item.creditos_minimos ?? item.creditos_minimos_requeridos,
       ),
+      alumnos_cursando: asNumber(
+        item.alumnos_cursando ?? asig?.alumnos_cursando,
+        0,
+      ),
     };
   };
 
@@ -741,6 +746,12 @@ export function normalizeInformeMallaResponse(
         rawRes.total_requisitos_creditos ??
           rawRes.materias_con_requisito_creditos,
         allMaterias.filter((m) => m.creditos_minimos !== null).length,
+      ),
+      alumnos_cursando: asNumber(
+        rawRes.alumnos_cursando ??
+          rawRes.total_alumnos_cursando ??
+          src.alumnos_cursando,
+        0,
       ),
     },
     semestres,
@@ -976,6 +987,7 @@ export function normalizeInformeResumenOfertaResponse(
           f.total_espacios_malla,
         0,
       ),
+      alumnos_cursando: asNumber(f.alumnos_cursando, 0),
       carreras,
     };
   });
@@ -1020,6 +1032,10 @@ export function normalizeInformeResumenOfertaResponse(
           rawRes.total_asignaturas_catalogo ?? rawRes.total_asignaturas,
           0,
         ),
+      ),
+      alumnos_cursando: asNumber(
+        rawRes.alumnos_cursando ?? rawRes.total_alumnos_cursando,
+        facultades.reduce((acc, f) => acc + (f.alumnos_cursando ?? 0), 0),
       ),
     },
     facultades,

@@ -120,23 +120,100 @@ export function InformesPage() {
     null,
   );
 
-  // Cargar carreras inicialmente
+  // Cargar carreras y planes inicialmente:
+  // - Si el usuario es ESTUDIANTE con plan_estudio_id, autoselecciona su Carrera y Plan de inmediato.
+  // - Para otros roles, autoselecciona la primera carrera con planes disponibles.
   useEffect(() => {
     let mounted = true;
-    carrerasService
-      .getAll()
-      .then((data) => {
+    Promise.allSettled([
+      carrerasService.getAll(),
+      planesEstudioService.getAll(),
+    ])
+      .then(([carrerasRes, allPlanesRes]) => {
         if (!mounted) return;
-        setCarreras(data);
-        if (data.length > 0) {
-          setSelectedCarreraId(String(data[0].id));
+
+        const carrerasData =
+          carrerasRes.status === 'fulfilled' ? carrerasRes.value : [];
+        const allPlanesData =
+          allPlanesRes.status === 'fulfilled' ? allPlanesRes.value : [];
+
+        // Respaldo si el catálogo general no estuvo accesible para el estudiante
+        if (
+          carrerasData.length === 0 &&
+          permissions.isEstudiante &&
+          usuario?.plan_estudio_id
+        ) {
+          if (usuario.plan_estudio?.carrera) {
+            setCarreras([usuario.plan_estudio.carrera]);
+            setSelectedCarreraId(String(usuario.plan_estudio.carrera.id));
+            setPlanesLoaded({
+              carreraId: String(usuario.plan_estudio.carrera.id),
+              data: [usuario.plan_estudio],
+            });
+          }
+          setSelectedPlanId(String(usuario.plan_estudio_id));
+          return;
         }
-      })
-      .catch((err: unknown) => {
-        if (mounted) {
+
+        if (carrerasRes.status === 'rejected' && carrerasData.length === 0) {
           toast.error(
-            getErrorMessage(err, 'No se pudieron cargar las carreras.'),
+            getErrorMessage(
+              carrerasRes.reason,
+              'No se pudieron cargar las carreras.',
+            ),
           );
+          return;
+        }
+
+        setCarreras(carrerasData);
+
+        if (permissions.isEstudiante && usuario?.plan_estudio_id) {
+          const studentPlan = allPlanesData.find(
+            (p) => p.id === usuario.plan_estudio_id,
+          );
+          if (studentPlan) {
+            const planesCarrera = allPlanesData.filter(
+              (p) => p.carrera_id === studentPlan.carrera_id,
+            );
+            setSelectedCarreraId(String(studentPlan.carrera_id));
+            if (planesCarrera.length > 0) {
+              setPlanesLoaded({
+                carreraId: String(studentPlan.carrera_id),
+                data: planesCarrera,
+              });
+              setSelectedPlanId(String(studentPlan.id));
+            }
+            return;
+          }
+          if (usuario.plan_estudio?.carrera_id) {
+            setSelectedCarreraId(String(usuario.plan_estudio.carrera_id));
+            setPlanesLoaded({
+              carreraId: String(usuario.plan_estudio.carrera_id),
+              data: [usuario.plan_estudio],
+            });
+          }
+          setSelectedPlanId(String(usuario.plan_estudio_id));
+          return;
+        }
+
+        if (carrerasData.length > 0) {
+          const firstWithPlan =
+            carrerasData.find((c) =>
+              allPlanesData.some((p) => p.carrera_id === c.id),
+            ) ?? carrerasData[0];
+          const planesFirst = allPlanesData.filter(
+            (p) => p.carrera_id === firstWithPlan.id,
+          );
+          setSelectedCarreraId(String(firstWithPlan.id));
+          if (planesFirst.length > 0) {
+            setPlanesLoaded({
+              carreraId: String(firstWithPlan.id),
+              data: planesFirst,
+            });
+            const vigente =
+              planesFirst.find((p) => p.vigente) ?? planesFirst[0];
+            setSelectedPlanId(String(vigente.id));
+          }
         }
       })
       .finally(() => {
@@ -146,11 +223,17 @@ export function InformesPage() {
     return () => {
       mounted = false;
     };
-  }, [toast]);
+  }, [
+    permissions.isEstudiante,
+    toast,
+    usuario?.plan_estudio,
+    usuario?.plan_estudio_id,
+  ]);
 
-  // Cargar planes al cambiar carrera
+  // Cargar planes al cambiar carrera manualmente
   useEffect(() => {
     if (!selectedCarreraId) return;
+    if (planesLoaded?.carreraId === selectedCarreraId) return;
 
     let mounted = true;
     planesEstudioService
@@ -177,7 +260,7 @@ export function InformesPage() {
     return () => {
       mounted = false;
     };
-  }, [selectedCarreraId, toast]);
+  }, [planesLoaded?.carreraId, selectedCarreraId, toast]);
 
   const planes = useMemo(
     () =>
@@ -378,6 +461,7 @@ export function InformesPage() {
         'Créditos',
         'Créd. Presenciales',
         'Créd. Práctica',
+        'Alumnos Cursando',
         'Prerrequisitos',
         'Créditos Mínimos',
       ];
@@ -391,6 +475,7 @@ export function InformesPage() {
           m.creditos,
           m.horas_teoricas,
           m.horas_practicas,
+          m.alumnos_cursando ?? 0,
           m.prerrequisitos.length > 0 ? m.prerrequisitos.join(' | ') : 'Ninguno',
           m.creditos_minimos ?? '—',
         ]),
@@ -445,6 +530,7 @@ export function InformesPage() {
         'Planes Totales',
         'Planes Vigentes',
         'Materias en Planes',
+        'Alumnos Cursando',
       ];
       const rows = informeOferta.facultades.map((f) => [
         f.codigo,
@@ -455,6 +541,7 @@ export function InformesPage() {
         f.total_planes,
         f.planes_vigentes,
         f.total_asignaturas_plan,
+        f.alumnos_cursando ?? 0,
       ]);
       downloadCsvFile(`informe-oferta-academica-uaa-${stamp}.csv`, headers, rows);
       toast.success('Archivo CSV de Oferta Académica UAA descargado.');
@@ -830,6 +917,10 @@ export function InformesPage() {
                     {informeMalla.resumen.total_requisitos_creditos}
                   </strong>
                 </div>
+                <div className="report-kpi">
+                  <span>Alumnos cursando</span>
+                  <strong>{informeMalla.resumen.alumnos_cursando ?? 0}</strong>
+                </div>
               </div>
 
               <div className="table-wrap">
@@ -842,64 +933,82 @@ export function InformesPage() {
                       <th>Tipo</th>
                       <th>Créditos</th>
                       <th>Pres. / Práct.</th>
+                      <th>Cursando</th>
                       <th>Prerrequisitos Directos</th>
                       <th>Créd. Mín.</th>
                     </tr>
                   </thead>
                   <tbody>
                     {informeMalla.semestres.flatMap((sem) =>
-                      sem.materias.map((m) => (
-                        <tr
-                          key={`${sem.numero_semestre}-${m.plan_asignatura_id}-${m.codigo}`}
-                        >
-                          <td>
-                            <strong>{sem.numero_semestre}°</strong>
-                          </td>
-                          <td>
-                            <span className="code-chip">{m.codigo}</span>
-                          </td>
-                          <td>
-                            <strong>{m.nombre}</strong>
-                          </td>
-                          <td>
-                            <span
-                              className={`badge ${
-                                m.tipo === 'OPTATIVA'
-                                  ? 'badge--warning'
-                                  : 'badge--neutral'
-                              }`}
-                            >
-                              {m.tipo}
-                            </span>
-                          </td>
-                          <td>{m.creditos}</td>
-                          <td>
-                            {m.horas_teoricas} / {m.horas_practicas}
-                          </td>
-                          <td>
-                            {m.prerrequisitos.length > 0 ? (
-                              <div className="report-prereq-list">
-                                {m.prerrequisitos.map((req, idx) => (
-                                  <span key={idx} className="report-prereq-pill">
-                                    {req}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : (
-                              <span className="report-muted">
-                                Sin correlativas
+                      sem.materias.map((m) => {
+                        const cursando = m.alumnos_cursando ?? 0;
+                        return (
+                          <tr
+                            key={`${sem.numero_semestre}-${m.plan_asignatura_id}-${m.codigo}`}
+                          >
+                            <td>
+                              <strong>{sem.numero_semestre}°</strong>
+                            </td>
+                            <td>
+                              <span className="code-chip">{m.codigo}</span>
+                            </td>
+                            <td>
+                              <strong>{m.nombre}</strong>
+                            </td>
+                            <td>
+                              <span
+                                className={`badge ${
+                                  m.tipo === 'OPTATIVA'
+                                    ? 'badge--warning'
+                                    : 'badge--neutral'
+                                }`}
+                              >
+                                {m.tipo}
                               </span>
-                            )}
-                          </td>
-                          <td>
-                            {m.creditos_minimos !== null ? (
-                              <strong>{m.creditos_minimos} cr.</strong>
-                            ) : (
-                              <span className="report-muted">—</span>
-                            )}
-                          </td>
-                        </tr>
-                      )),
+                            </td>
+                            <td>{m.creditos}</td>
+                            <td>
+                              {m.horas_teoricas} / {m.horas_practicas}
+                            </td>
+                            <td>
+                              <span
+                                className={`badge ${
+                                  cursando > 0
+                                    ? 'badge--info'
+                                    : 'badge--neutral'
+                                }`}
+                              >
+                                {cursando}
+                              </span>
+                            </td>
+                            <td>
+                              {m.prerrequisitos.length > 0 ? (
+                                <div className="report-prereq-list">
+                                  {m.prerrequisitos.map((req, idx) => (
+                                    <span
+                                      key={idx}
+                                      className="report-prereq-pill"
+                                    >
+                                      {req}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="report-muted">
+                                  Sin correlativas
+                                </span>
+                              )}
+                            </td>
+                            <td>
+                              {m.creditos_minimos !== null ? (
+                                <strong>{m.creditos_minimos} cr.</strong>
+                              ) : (
+                                <span className="report-muted">—</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      }),
                     )}
                   </tbody>
                 </table>
@@ -1064,6 +1173,10 @@ export function InformesPage() {
                     {informeOferta.resumen.total_asignaturas_catalogo}
                   </strong>
                 </div>
+                <div className="report-kpi">
+                  <span>Alumnos cursando</span>
+                  <strong>{informeOferta.resumen.alumnos_cursando ?? 0}</strong>
+                </div>
               </div>
 
               <div className="table-wrap">
@@ -1076,50 +1189,63 @@ export function InformesPage() {
                       <th>Carreras Activas / Total</th>
                       <th>Planes Vigentes / Total</th>
                       <th>Materias en Planes</th>
+                      <th>Alumnos cursando</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {informeOferta.facultades.map((fac) => (
-                      <tr key={fac.id}>
-                        <td>
-                          <span className="code-chip">{fac.codigo}</span>
-                        </td>
-                        <td>
-                          <strong>{fac.nombre}</strong>
-                          {fac.carreras.length > 0 && (
-                            <div className="report-sublist">
-                              {fac.carreras.map((c) => (
-                                <span
-                                  key={c.id}
-                                  className="report-sublist__item"
-                                >
-                                  {c.codigo}: {c.nombre} ({c.duracion_semestres}{' '}
-                                  sem.)
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <span
-                            className={`badge ${
-                              fac.activo ? 'badge--success' : 'badge--neutral'
-                            }`}
-                          >
-                            {fac.activo ? 'Activa' : 'Inactiva'}
-                          </span>
-                        </td>
-                        <td>
-                          <strong>{fac.carreras_activas}</strong> /{' '}
-                          {fac.total_carreras}
-                        </td>
-                        <td>
-                          <strong>{fac.planes_vigentes}</strong> /{' '}
-                          {fac.total_planes}
-                        </td>
-                        <td>{fac.total_asignaturas_plan}</td>
-                      </tr>
-                    ))}
+                    {informeOferta.facultades.map((fac) => {
+                      const cursando = fac.alumnos_cursando ?? 0;
+                      return (
+                        <tr key={fac.id}>
+                          <td>
+                            <span className="code-chip">{fac.codigo}</span>
+                          </td>
+                          <td>
+                            <strong>{fac.nombre}</strong>
+                            {fac.carreras.length > 0 && (
+                              <div className="report-sublist">
+                                {fac.carreras.map((c) => (
+                                  <span
+                                    key={c.id}
+                                    className="report-sublist__item"
+                                  >
+                                    {c.codigo}: {c.nombre} (
+                                    {c.duracion_semestres} sem.)
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                fac.activo ? 'badge--success' : 'badge--neutral'
+                              }`}
+                            >
+                              {fac.activo ? 'Activa' : 'Inactiva'}
+                            </span>
+                          </td>
+                          <td>
+                            <strong>{fac.carreras_activas}</strong> /{' '}
+                            {fac.total_carreras}
+                          </td>
+                          <td>
+                            <strong>{fac.planes_vigentes}</strong> /{' '}
+                            {fac.total_planes}
+                          </td>
+                          <td>{fac.total_asignaturas_plan}</td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                cursando > 0 ? 'badge--info' : 'badge--neutral'
+                              }`}
+                            >
+                              {cursando}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

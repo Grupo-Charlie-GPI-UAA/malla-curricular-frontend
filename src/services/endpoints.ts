@@ -26,6 +26,7 @@ import type {
   LoginPayload,
   LoginResponse,
   MallaDinamicaResponse,
+  MallaEstudianteResumen,
   PlanAsignatura,
   PlanEstudio,
   RequisitoCreditos,
@@ -438,5 +439,12 @@ export const informesService = {
   async getResumenOferta(): Promise<InformeResumenOfertaResponse> {
     const { data } = await api.get<unknown>('/informes/resumen-oferta');
     return normalizeInformeResumenOfertaResponse(data);
+  },
+
+  async getEstudiantes(): Promise<MallaEstudianteResumen[]> {
+    const { data } = await api.get<MallaEstudianteResumen[]>(
+      '/informes/estudiantes',
+    );
+    return Array.isArray(data) ? data : [];
   },
 };

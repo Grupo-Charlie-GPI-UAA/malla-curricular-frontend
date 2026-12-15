@@ -146,11 +146,13 @@ export function MallaDinamicaPage() {
   const permissions = getPermissions(usuario);
   const [searchParams] = useSearchParams();
   const initialPlanIdParam = searchParams.get('planId');
-  const pendingPlanIdRef = useRef<string | null>(
+  const preferredPlanId =
     initialPlanIdParam && /^\d+$/.test(initialPlanIdParam)
       ? initialPlanIdParam
-      : null,
-  );
+      : permissions.isEstudiante && usuario?.plan_estudio_id
+        ? String(usuario.plan_estudio_id)
+        : null;
+  const pendingPlanIdRef = useRef<string | null>(preferredPlanId);
 
   const { estudiantes, loading: loadingEstudiantes } = useEstudiantesCatalog({
     enabled: permissions.canSelectStudentInMalla || permissions.isEstudiante,
@@ -193,17 +195,52 @@ export function MallaDinamicaPage() {
   const effectiveSimulationMode =
     permissions.canSimulateMalla && simulationMode;
 
-  // 1) Cargar carreras inicialmente (y resolver ?planId= si viene por drill-down)
+  // 1) Cargar carreras y planes inicialmente:
+  // - Si viene ?planId= o el ESTUDIANTE tiene plan_estudio_id, autoselecciona su Carrera y Plan.
+  // - Para DOCENTE (u otros roles), autoselecciona la primera carrera con planes disponibles.
   useEffect(() => {
     let mounted = true;
-    Promise.all([
+    Promise.allSettled([
       carrerasService.getAll(),
-      pendingPlanIdRef.current
-        ? planesEstudioService.getAll()
-        : Promise.resolve<PlanEstudio[]>([]),
+      planesEstudioService.getAll(),
     ])
-      .then(([carrerasData, allPlanesData]) => {
+      .then(([carrerasRes, allPlanesRes]) => {
         if (!mounted) return;
+
+        const carrerasData =
+          carrerasRes.status === 'fulfilled' ? carrerasRes.value : [];
+        const allPlanesData =
+          allPlanesRes.status === 'fulfilled' ? allPlanesRes.value : [];
+
+        // Si el perfil del estudiante trae su plan/carrera y el catálogo no estuvo accesible, usarlo como respaldo
+        if (
+          carrerasData.length === 0 &&
+          permissions.isEstudiante &&
+          usuario?.plan_estudio_id
+        ) {
+          if (usuario.plan_estudio?.carrera) {
+            setCarreras([usuario.plan_estudio.carrera]);
+            setSelectedCarreraId(String(usuario.plan_estudio.carrera.id));
+            setPlanesLoaded({
+              carreraId: String(usuario.plan_estudio.carrera.id),
+              data: [usuario.plan_estudio],
+            });
+          }
+          setSelectedPlanId(String(usuario.plan_estudio_id));
+          pendingPlanIdRef.current = null;
+          return;
+        }
+
+        if (carrerasRes.status === 'rejected' && carrerasData.length === 0) {
+          toast.error(
+            getErrorMessage(
+              carrerasRes.reason,
+              'No se pudieron cargar las carreras.',
+            ),
+          );
+          return;
+        }
+
         setCarreras(carrerasData);
 
         if (pendingPlanIdRef.current) {
@@ -211,21 +248,44 @@ export function MallaDinamicaPage() {
             (p) => String(p.id) === pendingPlanIdRef.current,
           );
           if (targetPlan) {
+            const planesCarrera = allPlanesData.filter(
+              (p) => p.carrera_id === targetPlan.carrera_id,
+            );
             setSelectedCarreraId(String(targetPlan.carrera_id));
+            if (planesCarrera.length > 0) {
+              setPlanesLoaded({
+                carreraId: String(targetPlan.carrera_id),
+                data: planesCarrera,
+              });
+              setSelectedPlanId(String(targetPlan.id));
+              pendingPlanIdRef.current = null;
+            }
             return;
+          }
+          if (permissions.isEstudiante && usuario?.plan_estudio_id) {
+            setSelectedPlanId(String(usuario.plan_estudio_id));
           }
           pendingPlanIdRef.current = null;
         }
 
         if (carrerasData.length > 0) {
-          setSelectedCarreraId(String(carrerasData[0].id));
-        }
-      })
-      .catch((err: unknown) => {
-        if (mounted) {
-          toast.error(
-            getErrorMessage(err, 'No se pudieron cargar las carreras.'),
+          const firstWithPlan =
+            carrerasData.find((c) =>
+              allPlanesData.some((p) => p.carrera_id === c.id),
+            ) ?? carrerasData[0];
+          const planesFirst = allPlanesData.filter(
+            (p) => p.carrera_id === firstWithPlan.id,
           );
+          setSelectedCarreraId(String(firstWithPlan.id));
+          if (planesFirst.length > 0) {
+            setPlanesLoaded({
+              carreraId: String(firstWithPlan.id),
+              data: planesFirst,
+            });
+            const vigente =
+              planesFirst.find((p) => p.vigente) ?? planesFirst[0];
+            setSelectedPlanId(String(vigente.id));
+          }
         }
       })
       .finally(() => {
@@ -235,11 +295,17 @@ export function MallaDinamicaPage() {
     return () => {
       mounted = false;
     };
-  }, [toast]);
+  }, [
+    permissions.isEstudiante,
+    toast,
+    usuario?.plan_estudio,
+    usuario?.plan_estudio_id,
+  ]);
 
-  // 2) Cargar planes al cambiar carrera
+  // 2) Cargar planes al cambiar carrera manualmente
   useEffect(() => {
     if (!selectedCarreraId) return;
+    if (planesLoaded?.carreraId === selectedCarreraId) return;
 
     let mounted = true;
     planesEstudioService
@@ -270,7 +336,7 @@ export function MallaDinamicaPage() {
     return () => {
       mounted = false;
     };
-  }, [selectedCarreraId, toast]);
+  }, [planesLoaded?.carreraId, selectedCarreraId, toast]);
 
   const planes = useMemo(
     () =>
